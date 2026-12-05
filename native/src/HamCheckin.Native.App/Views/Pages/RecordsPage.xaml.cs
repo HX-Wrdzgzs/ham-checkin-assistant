@@ -1,0 +1,298 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using HamCheckin.Native.App.Infrastructure;
+using HamCheckin.Native.App.ViewModels;
+using HamCheckin.Native.Core;
+using HamCheckin.Native.Core.Export;
+using HamCheckin.Native.Core.Parsing;
+using Microsoft.Win32;
+
+namespace HamCheckin.Native.App.Views.Pages;
+
+public partial class RecordsPage : Grid, IDisposable
+{
+    private MainViewModel? _viewModel;
+    private MainViewModel? _subscribedViewModel;
+    private bool? _recordLayoutCompact;
+    private bool _showRecordDetails = true;
+    private double _shellWidth;
+
+    public RecordsPage()
+    {
+        InitializeComponent();
+    }
+
+    private void Page_DataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (_subscribedViewModel is not null)
+        {
+            _subscribedViewModel.ExportRequested -= ViewModel_ExportRequested;
+            _subscribedViewModel.RecordLocateRequested -= ViewModel_RecordLocateRequested;
+        }
+
+        _viewModel = e.NewValue as MainViewModel;
+        _subscribedViewModel = _viewModel;
+        if (_viewModel is not null)
+        {
+            _viewModel.ExportRequested += ViewModel_ExportRequested;
+            _viewModel.RecordLocateRequested += ViewModel_RecordLocateRequested;
+            UpdateRecordEditButtonState();
+        }
+    }
+
+    internal void UpdateDetailsLayout(double shellWidth)
+    {
+        if (RecordsListColumn is null || RecordDetailsColumn is null)
+        {
+            return;
+        }
+
+        _shellWidth = shellWidth;
+        var compact = shellWidth < 1_180;
+        if (_recordLayoutCompact != compact)
+        {
+            _recordLayoutCompact = compact;
+            _showRecordDetails = !compact;
+        }
+
+        var showDetails = !compact || _showRecordDetails;
+        RecordsListColumn.Width = showDetails
+            ? new GridLength(compact ? 1.45 : 1.8, GridUnitType.Star)
+            : new GridLength(1, GridUnitType.Star);
+        RecordDetailsColumn.Width = showDetails
+            ? new GridLength(compact ? 1.0 : 1, GridUnitType.Star)
+            : new GridLength(0);
+        RecordDetailsBorder.Visibility = showDetails ? Visibility.Visible : Visibility.Collapsed;
+        ToggleRecordDetailsButton.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
+        ToggleRecordDetailsButton.Content = _showRecordDetails ? "收起详情" : "显示详情";
+    }
+
+    private void ToggleRecordDetails_Click(object sender, RoutedEventArgs e)
+    {
+        _showRecordDetails = !_showRecordDetails;
+        UpdateDetailsLayout(_shellWidth);
+    }
+
+    private async void ViewModel_ExportRequested(SessionInfo snapshot)
+    {
+        var viewModel = _viewModel;
+        if (viewModel is null) return;
+        var owner = Window.GetWindow(this);
+        try
+        {
+            var dialog = new SaveFileDialog
+            {
+                Title = "导出当前场次",
+                Filter = "Excel 工作簿 (*.xlsx)|*.xlsx",
+                DefaultExt = ".xlsx",
+                AddExtension = true,
+                OverwritePrompt = false,
+                CheckPathExists = true,
+                FileName = ExcelExportService.CreateDefaultFileName(snapshot)
+            };
+            if (dialog.ShowDialog(owner) != true) return;
+            var directory = Path.GetDirectoryName(dialog.FileName)
+                ?? throw new InvalidOperationException("无法确定导出目录。");
+            var fileName = Path.GetFileName(dialog.FileName);
+            var overwriteConfirmed = File.Exists(Path.Combine(directory, fileName));
+            if (overwriteConfirmed &&
+                MessageBox.Show(owner,
+                    "目标文件已存在。\n确认后，导出会替换此路径在实际提交时的当前文件；即便确认后被其他程序修改或替换，变化也可能被覆盖。\n是否继续？",
+                    "确认覆盖", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)
+                != MessageBoxResult.Yes) return;
+            await viewModel.ExportSnapshotAsync(
+                snapshot, new ExcelExportTarget(directory, fileName, overwriteConfirmed));
+        }
+        catch (Exception exception)
+        {
+            MessageBox.Show(owner, exception.Message, "无法导出");
+        }
+    }
+
+    private void ViewModel_RecordLocateRequested(CheckinEntry row)
+    {
+        if (RecordsGrid is null)
+        {
+            return;
+        }
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(() => ViewModel_RecordLocateRequested(row));
+            return;
+        }
+
+        RecordsGrid.SelectedItem = row;
+        RecordsGrid.ScrollIntoView(row);
+        if (RecordsGrid.Columns.Count > 0)
+        {
+            RecordsGrid.CurrentCell = new DataGridCellInfo(row, RecordsGrid.Columns[0]);
+        }
+        RecordsGrid.Focus();
+    }
+
+    private void RecordsGrid_PreviewMouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is DataGrid grid)
+        {
+            CheckinGridEditing.HandleDoubleClick(this, _viewModel, grid, quickGrid: false, e);
+        }
+    }
+
+    private void RecordsGrid_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (sender is DataGrid grid)
+        {
+            CheckinGridEditing.HandleKeyDown(this, _viewModel, grid, quickGrid: false, e);
+        }
+    }
+
+    private void RecordsGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is not DataGrid grid)
+        {
+            return;
+        }
+
+        var selected = grid.SelectedItem as CheckinEntry;
+        RecordDetailsBorder.DataContext = selected;
+        RecordEmptyState.Visibility = selected is null ? Visibility.Visible : Visibility.Collapsed;
+        RecordSelectedState.Visibility = selected is null ? Visibility.Collapsed : Visibility.Visible;
+        UpdateRecordEditButtonState();
+    }
+
+    internal void UpdateRecordEditButtonState()
+    {
+        if (RecordsGrid is null || EditSelectedFieldButton is null)
+        {
+            return;
+        }
+
+        var selected = RecordsGrid.SelectedItem as CheckinEntry;
+        var columnIndex = RecordsGrid.SelectedCells.Count > 0
+            ? RecordsGrid.SelectedCells[0].Column.DisplayIndex
+            : -1;
+        EditSelectedFieldButton.IsEnabled = selected is not null
+            && _viewModel?.IsSessionWritable == true
+            && CheckinGridEditing.FieldFromColumn(columnIndex, false) is not null;
+    }
+
+    private void EditSelectedField_Click(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel?.IsSessionWritable != true
+            || RecordsGrid.SelectedItem is not CheckinEntry row
+            || RecordsGrid.SelectedCells.Count == 0)
+        {
+            return;
+        }
+
+        var field = CheckinGridEditing.FieldFromColumn(RecordsGrid.SelectedCells[0].Column.DisplayIndex, false);
+        if (field is not null)
+        {
+            _ = CheckinGridEditing.OpenEditorAsync(this, _viewModel, row, field.Value);
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_subscribedViewModel is not null)
+        {
+            _subscribedViewModel.ExportRequested -= ViewModel_ExportRequested;
+            _subscribedViewModel.RecordLocateRequested -= ViewModel_RecordLocateRequested;
+            _subscribedViewModel = null;
+        }
+        GC.SuppressFinalize(this);
+    }
+}
+
+internal static class CheckinGridEditing
+{
+    internal static void HandleDoubleClick(
+        FrameworkElement owner, MainViewModel? viewModel, DataGrid grid, bool quickGrid, MouseButtonEventArgs e)
+    {
+        if (viewModel is null || !viewModel.IsSessionWritable)
+        {
+            return;
+        }
+        var cell = FindParent<DataGridCell>(e.OriginalSource as DependencyObject);
+        if (cell?.DataContext is CheckinEntry row)
+        {
+            var field = FieldFromColumn(cell.Column?.DisplayIndex ?? -1, quickGrid);
+            if (field is not null)
+            {
+                _ = OpenEditorAsync(owner, viewModel, row, field.Value);
+                e.Handled = true;
+            }
+        }
+    }
+
+    internal static void HandleKeyDown(
+        FrameworkElement owner, MainViewModel? viewModel, DataGrid grid, bool quickGrid, KeyEventArgs e)
+    {
+        if (viewModel is null || !viewModel.IsSessionWritable || grid.SelectedItem is not CheckinEntry row)
+        {
+            return;
+        }
+        if (e.Key is not (Key.Enter or Key.F2))
+        {
+            return;
+        }
+        var index = grid.SelectedCells.Count > 0 ? grid.SelectedCells[0].Column.DisplayIndex : -1;
+        var field = FieldFromColumn(index, quickGrid);
+        if (field is not null)
+        {
+            _ = OpenEditorAsync(owner, viewModel, row, field.Value);
+            e.Handled = true;
+        }
+    }
+
+    internal static async Task OpenEditorAsync(
+        FrameworkElement owner, MainViewModel viewModel, CheckinEntry row, FieldKind field)
+    {
+        try
+        {
+            var request = await viewModel.CreateFieldEditRequestAsync(row, field);
+            if (request is null)
+            {
+                return;
+            }
+            var window = new FieldEditWindow(viewModel, request)
+            {
+                Owner = Window.GetWindow(owner)
+            };
+            WindowMotion.Attach(window, () => viewModel.AnimationsEnabled);
+            if (window.ShowDialog() == true && window.Commit is not null)
+            {
+                await viewModel.ApplyFieldEditAsync(window.Commit);
+            }
+        }
+        catch (Exception exception)
+        {
+            MessageBox.Show(exception.Message, "字段修改未保存", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    internal static FieldKind? FieldFromColumn(int column, bool quickGrid) => column switch
+    {
+        1 => FieldKind.Time,
+        2 => FieldKind.Callsign,
+        3 => FieldKind.Qth,
+        4 => FieldKind.Device,
+        5 => FieldKind.Antenna,
+        6 => FieldKind.Power,
+        7 when !quickGrid => FieldKind.Signal,
+        _ => null
+    };
+
+    private static T? FindParent<T>(DependencyObject? value) where T : DependencyObject
+    {
+        while (value is not null)
+        {
+            if (value is T result) return result;
+            value = VisualTreeHelper.GetParent(value);
+        }
+        return null;
+    }
+}

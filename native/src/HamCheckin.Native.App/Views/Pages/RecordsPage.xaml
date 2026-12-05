@@ -1,0 +1,146 @@
+<Grid x:Class="HamCheckin.Native.App.Views.Pages.RecordsPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+      xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+      mc:Ignorable="d"
+      DataContextChanged="Page_DataContextChanged"
+      d:DesignWidth="1120" d:DesignHeight="740">
+    <Grid.Resources>
+        <!-- 局部样式一律基于全局隐式 TextBlock 样式，避免覆盖 P0 字体令牌。 -->
+        <Style x:Key="RecordsPageTitle" TargetType="{x:Type TextBlock}"
+               BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="FontSize" Value="{StaticResource FontSizeInput}"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+        </Style>
+        <Style x:Key="RecordsMutedText" TargetType="{x:Type TextBlock}"
+               BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="FontSize" Value="{StaticResource FontSizeSmall}"/>
+            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+        </Style>
+        <Style x:Key="RecordsValueText" TargetType="{x:Type TextBlock}"
+               BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="FontSize" Value="{StaticResource FontSizeBody}"/>
+        </Style>
+        <Style x:Key="RecordsSectionLabel" TargetType="{x:Type TextBlock}"
+               BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="FontSize" Value="{StaticResource FontSizeSmall}"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+    </Grid.Resources>
+    <Border Style="{StaticResource CardBorder}" ClipToBounds="True">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="RecordsListColumn" Width="1.8*" MinWidth="0"/>
+                <ColumnDefinition x:Name="RecordDetailsColumn" Width="1*" MinWidth="0"/>
+            </Grid.ColumnDefinitions>
+            <Grid Grid.Column="0" MinWidth="0">
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                <Grid Grid.Row="0" Margin="16,12">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="本场记录" Style="{StaticResource RecordsPageTitle}"/>
+                            <TextBlock Text="{Binding RecordCountText}" Style="{StaticResource RecordsMutedText}" VerticalAlignment="Bottom" Margin="10,0,0,2" AutomationProperties.AutomationId="records-total"/>
+                        </StackPanel>
+                        <TextBlock Text="选择一条记录查看原文与已确认字段；双击单元格可编辑该字段。" Style="{StaticResource RecordsMutedText}" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                    <Button Grid.Column="1" Style="{StaticResource BaseButton}" Content="跳到最早" Command="{Binding LocateOldestRecordCommand}" Margin="0,0,8,0" AutomationProperties.Name="定位到本场最早记录"/>
+                    <Button Grid.Column="2" Style="{StaticResource BaseButton}" Content="加载更多" Command="{Binding LoadMoreRecordsCommand}" Margin="0,0,8,0" AutomationProperties.Name="加载更早的本场记录"/>
+                    <Button x:Name="ToggleRecordDetailsButton" Grid.Column="3" Style="{StaticResource BaseButton}" Content="收起详情" Margin="0,0,8,0" Click="ToggleRecordDetails_Click" AutomationProperties.Name="显示或收起记录详情"/>
+                    <Button Grid.Column="4" Style="{StaticResource PrimaryButton}" Content="导出 Excel  Ctrl+E" Command="{Binding ExportCommand}" AutomationProperties.Name="导出本场记录到 Excel"/>
+                </Grid>
+                <!-- 行高/表头/滚动条使用 App.xaml 隐式样式，页面不覆盖密度与选中态。 -->
+                <DataGrid x:Name="RecordsGrid" Grid.Row="1" ItemsSource="{Binding RecordEntries}" EnableRowVirtualization="True" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" SelectionUnit="Cell" PreviewMouseDoubleClick="RecordsGrid_PreviewMouseDoubleClick" PreviewKeyDown="RecordsGrid_PreviewKeyDown" SelectionChanged="RecordsGrid_SelectionChanged" MinWidth="0" AutomationProperties.Name="本场记录列表">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="序号" Binding="{Binding SequenceNo}" Width="55" HeaderStyle="{StaticResource CenteredDataGridHeader}" ElementStyle="{StaticResource CenteredDataGridText}"/>
+                        <DataGridTextColumn Header="时间" Binding="{Binding CheckinTime}" Width="78" HeaderStyle="{StaticResource CenteredDataGridHeader}" ElementStyle="{StaticResource CenteredDataGridText}"/>
+                        <DataGridTextColumn Header="呼号" Binding="{Binding Callsign}" Width="100"/>
+                        <DataGridTextColumn Header="QTH" Binding="{Binding Qth}" Width="2*"/>
+                        <DataGridTextColumn Header="设备" Binding="{Binding Device}" Width="1.4*"/>
+                        <DataGridTextColumn Header="天线" Binding="{Binding Antenna}" Width="1.1*"/>
+                        <DataGridTextColumn Header="功率" Binding="{Binding Power}" Width="70" HeaderStyle="{StaticResource RightAlignedDataGridHeader}" ElementStyle="{StaticResource RightAlignedDataGridText}"/>
+                        <DataGridTextColumn Header="信号" Binding="{Binding Signal}" Width="60" HeaderStyle="{StaticResource CenteredDataGridHeader}" ElementStyle="{StaticResource CenteredDataGridText}"/>
+                        <DataGridTextColumn Header="待修正" Binding="{Binding UnmatchedCount}" Width="65" HeaderStyle="{StaticResource CenteredDataGridHeader}" ElementStyle="{StaticResource CenteredDataGridText}"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <Border Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AutomationId="records-empty">
+                    <Border.Style>
+                        <Style TargetType="Border" BasedOn="{StaticResource StateBanner.Info}">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding RecordEntries.Count}" Value="0">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsRecordsLoading}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <TextBlock Text="本场暂无记录；提交后这里会显示记录。" Style="{StaticResource RecordsMutedText}" TextWrapping="Wrap"/>
+                </Border>
+                <Border Grid.Row="1" Background="{DynamicResource OverlayScrimBrush}" AutomationProperties.AutomationId="records-loading">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsRecordsLoading}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <Border Style="{StaticResource CardBorder}" Padding="18" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <StackPanel>
+                            <ProgressBar IsIndeterminate="True" Width="180"/>
+                            <TextBlock Text="正在加载记录…" Style="{StaticResource RecordsMutedText}" HorizontalAlignment="Center" Margin="0,8,0,0"/>
+                        </StackPanel>
+                    </Border>
+                </Border>
+            </Grid>
+            <Border x:Name="RecordDetailsBorder" Grid.Column="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0" Background="{DynamicResource SurfaceAltBrush}" Padding="14">
+                <Grid>
+                    <StackPanel x:Name="RecordEmptyState" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="250">
+                        <TextBlock Text="记录详情" Style="{StaticResource RecordsPageTitle}" HorizontalAlignment="Center"/>
+                        <TextBlock Text="选择列表中的记录后，可查看完整原文、未识别内容和字段值。" Style="{StaticResource RecordsMutedText}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,8,0,0"/>
+                    </StackPanel>
+                    <ScrollViewer x:Name="RecordSelectedState" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="选中记录" Style="{StaticResource RecordsMutedText}"/>
+                                    <TextBlock Text="{Binding SequenceNo, StringFormat=序号 {0}}" Style="{StaticResource RecordsPageTitle}" Margin="0,3,0,0"/>
+                                </StackPanel>
+                                <Button x:Name="EditSelectedFieldButton" Grid.Column="1" Style="{StaticResource BaseButton}" Content="编辑所选字段" Click="EditSelectedField_Click" IsEnabled="False" AutomationProperties.Name="编辑当前选中单元格对应的单一字段"/>
+                            </Grid>
+                            <TextBlock Text="{Binding Callsign, TargetNullValue=—}" Style="{StaticResource RecordsPageTitle}" Foreground="{DynamicResource AccentBrush}" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{Binding CheckinTime, StringFormat=记录时间：{0}}" Style="{StaticResource RecordsMutedText}" Margin="0,3,0,12"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="82"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                <TextBlock Text="QTH" Style="{StaticResource RecordsMutedText}" Margin="0,0,8,8"/>
+                                <TextBlock Grid.Column="1" Text="{Binding Qth, TargetNullValue=—}" Style="{StaticResource RecordsValueText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                <TextBlock Grid.Row="1" Text="设备" Style="{StaticResource RecordsMutedText}" Margin="0,0,8,8"/>
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Device, TargetNullValue=—}" Style="{StaticResource RecordsValueText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                <TextBlock Grid.Row="2" Text="天线" Style="{StaticResource RecordsMutedText}" Margin="0,0,8,8"/>
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Antenna, TargetNullValue=—}" Style="{StaticResource RecordsValueText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                <TextBlock Grid.Row="3" Text="功率" Style="{StaticResource RecordsMutedText}" Margin="0,0,8,8"/>
+                                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Power, TargetNullValue=—}" Style="{StaticResource RecordsValueText}" Margin="0,0,0,8"/>
+                                <TextBlock Grid.Row="4" Text="信号" Style="{StaticResource RecordsMutedText}" Margin="0,0,8,0"/>
+                                <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding Signal, TargetNullValue=—}" Style="{StaticResource RecordsValueText}"/>
+                            </Grid>
+                            <TextBlock Text="原始输入" Style="{StaticResource RecordsSectionLabel}" Margin="0,14,0,5"/>
+                            <TextBox Text="{Binding RawInput, Mode=OneWay}" Style="{StaticResource InputTextBox}" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="88" AutomationProperties.Name="所选记录的原始输入"/>
+                            <TextBlock Text="未识别内容" Style="{StaticResource RecordsSectionLabel}" Margin="0,12,0,5"/>
+                            <Border Style="{StaticResource StateBanner.Warning}">
+                                <TextBlock Text="{Binding Unmatched, TargetNullValue=无}" Style="{StaticResource RecordsValueText}" Foreground="{DynamicResource WarningTextBrush}" TextWrapping="Wrap" AutomationProperties.AutomationId="record-unmatched-details"/>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</Grid>

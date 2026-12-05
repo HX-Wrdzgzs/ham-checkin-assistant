@@ -316,6 +316,287 @@ public sealed class LanPanelUiTests
     }
 
     [Fact]
+    public void SharedTypographyAndInteractiveCornerTokenUseMicrosoftYaHei()
+    {
+        _fixture.Run(() =>
+        {
+            var view = new MainView();
+            try
+            {
+                Assert.Equal("Microsoft YaHei", view.FontFamily.Source);
+                var resources = Application.Current!.Resources;
+                var styleKeys = new object[]
+                {
+                    typeof(TextBlock), "BaseButton", "NavRadio", "InputTextBox",
+                    typeof(ComboBox), typeof(CheckBox), typeof(ListBox), typeof(DataGrid),
+                    typeof(DataGridColumnHeader), typeof(ToolTip)
+                };
+                foreach (var key in styleKeys)
+                {
+                    var style = Assert.IsType<Style>(resources[key]);
+                    var fontSetter = style.Setters.OfType<Setter>()
+                        .Single(setter => string.Equals(setter.Property.Name, "FontFamily", StringComparison.Ordinal));
+                    Assert.Equal("Microsoft YaHei", fontSetter.Value?.ToString());
+                }
+
+                Assert.Equal(new CornerRadius(5), Assert.IsType<CornerRadius>(resources["ControlCornerRadius"]));
+            }
+            finally
+            {
+                view.Dispose();
+            }
+        });
+    }
+
+    [Fact]
+    public void LanServiceButtonShowsStartAndStopStateWithoutStartingListener()
+    {
+        RunOnUiThread(async () =>
+        {
+            var root = NewRoot("lan-service-button-state");
+            NativeStore? store = null;
+            LanPanelViewModel? panel = null;
+            MainView? view = null;
+            Window? window = null;
+            try
+            {
+                store = new NativeStore(Path.Combine(root, "data", "ham_checkin_native.db"));
+                await store.InitializeAsync();
+                var session = await store.GetOrCreateFirstSessionAsync(new DateOnly(2026, 11, 25));
+                var snapshot = new LanSessionSnapshot(session.Id, session.Name, session.Date, session.Status);
+                panel = new LanPanelViewModel(CreateParser(), store, () => snapshot);
+                view = new MainView { DataContext = new LanQrPanelHost(panel) };
+                window = new Window
+                {
+                    Width = 1_440,
+                    Height = 900,
+                    WindowStyle = WindowStyle.None,
+                    ShowInTaskbar = false,
+                    Content = view
+                };
+
+                window.Show();
+                view.ShowPage("Lan");
+                window.UpdateLayout();
+                view.UpdateLayout();
+
+                var action = FindByAutomationId<Button>((Grid)view.FindName("LanPage")!, "lan-service-toggle");
+                Assert.Equal("启动服务", action.Content);
+                Assert.Equal(action.Content, AutomationProperties.GetName(action));
+                Assert.True(action.IsEnabled);
+                Assert.False(panel.IsRunning);
+                Assert.Equal(string.Empty, panel.Url);
+
+                SetLanRunningForUiTest(panel, true);
+                window.UpdateLayout();
+                view.UpdateLayout();
+                Assert.Equal("停止服务", action.Content);
+                Assert.Equal("停止服务", AutomationProperties.GetName(action));
+                Assert.True(action.IsEnabled);
+                Assert.Equal(string.Empty, panel.Url);
+
+                SetLanRunningForUiTest(panel, false);
+                window.UpdateLayout();
+                view.UpdateLayout();
+                Assert.Equal("启动服务", action.Content);
+                Assert.Equal(action.Content, AutomationProperties.GetName(action));
+                Assert.True(action.IsEnabled);
+                Assert.False(panel.IsRunning);
+            }
+            finally
+            {
+                if (panel is not null)
+                {
+                    SetLanRunningForUiTest(panel, false);
+                    await panel.DisposeAsync();
+                }
+
+                view?.Dispose();
+                window?.Close();
+                await CleanupStoreAsync(store, root);
+            }
+        });
+    }
+
+    [Fact]
+    public void CurrentSessionRecordsKeepVisibleFieldsAndAlignedNumericHeaders()
+    {
+        _fixture.Run(() =>
+        {
+            var viewModel = MainViewModel.CreatePreview();
+            var view = new MainView { DataContext = viewModel };
+            var window = new Window
+            {
+                Width = 1_440,
+                Height = 900,
+                WindowStyle = WindowStyle.None,
+                ShowInTaskbar = false,
+                Content = view
+            };
+
+            try
+            {
+                window.Show();
+                view.ShowPage("Records");
+                window.UpdateLayout();
+                view.UpdateLayout();
+
+                var grid = (DataGrid)view.FindName("RecordsGrid")!;
+                Assert.Equal(
+                    new[] { "序号", "时间", "呼号", "QTH", "设备", "天线", "功率", "信号", "待修正" },
+                    grid.Columns.Select(column => column.Header?.ToString()));
+                Assert.All(grid.Columns, column => Assert.Equal(Visibility.Visible, column.Visibility));
+
+                var recentGrid = (DataGrid)view.FindName("RecentGrid")!;
+                Assert.Equal(
+                    new[] { "#", "时间", "呼号", "QTH", "设备", "天线", "功率", "待修正" },
+                    recentGrid.Columns.Select(column => column.Header?.ToString()));
+                Assert.All(recentGrid.Columns, column => Assert.Equal(Visibility.Visible, column.Visibility));
+                foreach (var index in new[] { 0, 1, 7 })
+                {
+                    Assert.Equal(
+                        HorizontalAlignment.Center,
+                        (HorizontalAlignment)GetStyleSetterValue(
+                            recentGrid.Columns[index].HeaderStyle!, Control.HorizontalContentAlignmentProperty)!);
+                    Assert.Equal(
+                        HorizontalAlignment.Center,
+                        (HorizontalAlignment)GetStyleSetterValue(
+                            Assert.IsType<DataGridTextColumn>(recentGrid.Columns[index]).ElementStyle!, FrameworkElement.HorizontalAlignmentProperty)!);
+                    Assert.Equal(
+                        TextAlignment.Center,
+                        (TextAlignment)GetStyleSetterValue(
+                            Assert.IsType<DataGridTextColumn>(recentGrid.Columns[index]).ElementStyle!, TextBlock.TextAlignmentProperty)!);
+                }
+                Assert.Equal(
+                    HorizontalAlignment.Right,
+                    (HorizontalAlignment)GetStyleSetterValue(
+                        recentGrid.Columns[6].HeaderStyle!, Control.HorizontalContentAlignmentProperty)!);
+                Assert.Equal(
+                    HorizontalAlignment.Right,
+                    (HorizontalAlignment)GetStyleSetterValue(
+                        Assert.IsType<DataGridTextColumn>(recentGrid.Columns[6]).ElementStyle!, FrameworkElement.HorizontalAlignmentProperty)!);
+                Assert.Equal(
+                    TextAlignment.Right,
+                    (TextAlignment)GetStyleSetterValue(
+                        Assert.IsType<DataGridTextColumn>(recentGrid.Columns[6]).ElementStyle!, TextBlock.TextAlignmentProperty)!);
+
+                foreach (var index in new[] { 0, 1, 7, 8 })
+                {
+                    Assert.Equal(
+                        HorizontalAlignment.Center,
+                        (HorizontalAlignment)GetStyleSetterValue(
+                            grid.Columns[index].HeaderStyle!, Control.HorizontalContentAlignmentProperty)!);
+                    Assert.Equal(
+                        HorizontalAlignment.Center,
+                        (HorizontalAlignment)GetStyleSetterValue(
+                            Assert.IsType<DataGridTextColumn>(grid.Columns[index]).ElementStyle!, FrameworkElement.HorizontalAlignmentProperty)!);
+                    Assert.Equal(
+                        TextAlignment.Center,
+                        (TextAlignment)GetStyleSetterValue(
+                            Assert.IsType<DataGridTextColumn>(grid.Columns[index]).ElementStyle!, TextBlock.TextAlignmentProperty)!);
+                }
+
+                Assert.Equal(
+                    HorizontalAlignment.Right,
+                    (HorizontalAlignment)GetStyleSetterValue(
+                        grid.Columns[6].HeaderStyle!, Control.HorizontalContentAlignmentProperty)!);
+                Assert.Equal(
+                    HorizontalAlignment.Right,
+                    (HorizontalAlignment)GetStyleSetterValue(
+                        Assert.IsType<DataGridTextColumn>(grid.Columns[6]).ElementStyle!, FrameworkElement.HorizontalAlignmentProperty)!);
+                Assert.Equal(
+                    TextAlignment.Right,
+                    (TextAlignment)GetStyleSetterValue(
+                        Assert.IsType<DataGridTextColumn>(grid.Columns[6]).ElementStyle!, TextBlock.TextAlignmentProperty)!);
+            }
+            finally
+            {
+                view.Dispose();
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void RemovedStaticHelpersKeepLegacyUpdateAndLanSafetyDiagnostics()
+    {
+        _fixture.Run(() =>
+        {
+            var viewModel = MainViewModel.CreatePreview();
+            var view = new MainView { DataContext = viewModel };
+            var window = new Window
+            {
+                Width = 1_440,
+                Height = 900,
+                WindowStyle = WindowStyle.None,
+                ShowInTaskbar = false,
+                Content = view
+            };
+            var editor = new SessionEditorWindow(null);
+
+            try
+            {
+                window.Show();
+                editor.Show();
+                editor.UpdateLayout();
+                view.ShowPage("Lan");
+                window.UpdateLayout();
+                view.UpdateLayout();
+
+                var lanText = Descendants((Grid)view.FindName("LanPage")!).OfType<TextBlock>()
+                    .Select(text => text.Text).ToArray();
+                Assert.Contains(lanText, text => text.Contains("未加密 HTTP", StringComparison.Ordinal));
+                Assert.Contains(lanText, text => text.Contains("可信私有局域网", StringComparison.Ordinal));
+                Assert.Contains(lanText, text => text.Contains("Windows 防火墙可能询问", StringComparison.Ordinal));
+                Assert.Contains(lanText, text => text.Contains("专用网络", StringComparison.Ordinal));
+                Assert.Contains(lanText, text => text.Contains("二维码包含当前配对 PIN", StringComparison.Ordinal));
+                Assert.Contains(lanText, text => text.Contains("明确确认后才写入本场 SQLite", StringComparison.Ordinal));
+                Assert.DoesNotContain(lanText, text => text.Contains("本程序不会自动修改防火墙规则", StringComparison.Ordinal));
+                Assert.Contains(lanText, text => text.Contains("启动服务后显示二维码", StringComparison.Ordinal));
+                Assert.DoesNotContain(lanText, text => text.Contains("用手机相机扫码会打开本页", StringComparison.Ordinal));
+
+                var mainText = Descendants(view).OfType<TextBlock>().Select(text => text.Text).ToArray();
+                Assert.DoesNotContain(mainText, text => text.Contains("Windows 原生版", StringComparison.Ordinal));
+                Assert.DoesNotContain(mainText, text => text.Contains("本地候选版", StringComparison.Ordinal));
+                Assert.DoesNotContain(mainText, text => text.Equals("每次启动后自动检查；联网失败不影响录入", StringComparison.Ordinal));
+                view.ShowPage("Settings");
+                view.UpdateLayout();
+                var updateStatus = FindByAutomationId<TextBlock>(view, "startup-update-status");
+                Assert.Equal("startup-update-status", AutomationProperties.GetAutomationId(updateStatus));
+                Assert.NotEmpty(updateStatus.Text);
+
+                var legacyStatus = "旧版数据库已经完成过迁移；历史映射不可追溯。 本地录入已就绪";
+                typeof(MainViewModel).GetProperty(nameof(MainViewModel.StatusMessage))!
+                    .GetSetMethod(nonPublic: true)!
+                    .Invoke(viewModel, new object[] { legacyStatus });
+                var legacyCard = (Border)view.FindName("LegacyImportDiagnosticCard")!;
+                var legacyText = (TextBlock)view.FindName("LegacyImportDiagnosticText")!;
+                var footerText = (TextBlock)view.FindName("MainStatusText")!;
+                Assert.Equal(Visibility.Visible, legacyCard.Visibility);
+                Assert.Equal(legacyStatus, legacyText.Text);
+                Assert.Empty(footerText.Text);
+
+                const string laterStatus = "资料库已更新";
+                typeof(MainViewModel).GetProperty(nameof(MainViewModel.StatusMessage))!
+                    .GetSetMethod(nonPublic: true)!
+                    .Invoke(viewModel, new object[] { laterStatus });
+                Assert.Equal(legacyStatus, legacyText.Text);
+                Assert.Equal(laterStatus, footerText.Text);
+
+                var editorText = Descendants(editor).OfType<TextBlock>().Select(text => text.Text).ToArray();
+                Assert.DoesNotContain(editorText, text => text.Contains("场次元数据只写入本地 SQLite", StringComparison.Ordinal));
+                Assert.DoesNotContain(editorText, text => text.Contains("启动和快速录入不会打开 Excel", StringComparison.Ordinal));
+            }
+            finally
+            {
+                editor.Close();
+                view.Dispose();
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
     public void LanNavigationPageAndIdleBannerExistWithoutAutoStart()
     {
         _fixture.Run(() =>
@@ -341,6 +622,8 @@ public sealed class LanPanelUiTests
                 var lanNav = navigation.Children.OfType<RadioButton>()
                     .Single(radio => string.Equals(radio.Tag as string, "Lan", StringComparison.Ordinal));
                 Assert.Equal("nav-lan", AutomationProperties.GetAutomationId(lanNav));
+                Assert.Equal("连接手机", AutomationProperties.GetName(lanNav));
+                Assert.Equal("连接手机", lanNav.ToolTip);
                 Assert.True(lanNav.IsChecked == false);
 
                 var lanPage = (Grid)view.FindName("LanPage")!;
@@ -357,9 +640,14 @@ public sealed class LanPanelUiTests
                 Assert.Equal(Visibility.Visible, lanPage.Visibility);
                 Assert.True(lanNav.IsChecked);
                 Assert.Equal("Lan", viewModel.CurrentPage);
+                Assert.Contains(
+                    Descendants(lanPage).OfType<TextBlock>(),
+                    text => string.Equals(text.Text, "连接手机", StringComparison.Ordinal));
 
-                var start = FindByAutomationId<Button>(lanPage, "lan-start");
-                Assert.False(start.IsEnabled);
+                var serviceAction = FindByAutomationId<Button>(lanPage, "lan-service-toggle");
+                Assert.Equal("启动服务", serviceAction.Content);
+                Assert.Equal("启动服务", AutomationProperties.GetName(serviceAction));
+                Assert.False(serviceAction.IsEnabled);
                 Assert.False(viewModel.LanPanel.CanStart);
 
                 var addressBox = FindByAutomationId<ComboBox>(lanPage, "lan-address");
@@ -372,6 +660,17 @@ public sealed class LanPanelUiTests
                 // 只是打开页面不会自动启动监听。
                 Assert.False(viewModel.LanPanel.IsRunning);
                 Assert.Equal(string.Empty, viewModel.LanPanel.Url);
+
+                SetLanRunningForUiTest(viewModel.LanPanel, true);
+                window.UpdateLayout();
+                view.UpdateLayout();
+                Assert.Equal("停止服务", serviceAction.Content);
+                Assert.Equal("停止服务", AutomationProperties.GetName(serviceAction));
+                Assert.True(serviceAction.IsEnabled);
+                serviceAction.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.False(viewModel.LanPanel.IsRunning);
+                Assert.Equal("启动服务", serviceAction.Content);
+                Assert.False(serviceAction.IsEnabled);
             }
             finally
             {
@@ -662,7 +961,7 @@ public sealed class LanPanelUiTests
     }
 
     [Fact]
-    public void QrImageIsVisibleOnlyWhileListeningWithAccessibleNamePlaceholderAndPinWarning()
+    public void QrImageIsVisibleOnlyWhileListeningWithAccessibleNameAndPinWarning()
     {
         RunOnUiThread(async () =>
         {
@@ -698,6 +997,7 @@ public sealed class LanPanelUiTests
                 Assert.Equal(Visibility.Visible, lanPage.Visibility);
 
                 var qrBorder = FindByAutomationId<Border>(lanPage, "lan-qr");
+                var qrEmptyState = FindByAutomationId<TextBlock>(lanPage, "lan-qr-empty-state");
                 Assert.Equal("手机连接二维码", AutomationProperties.GetName(qrBorder));
 
                 var qrImage = Descendants(lanPage).OfType<Image>()
@@ -705,40 +1005,38 @@ public sealed class LanPanelUiTests
                         AutomationProperties.GetName(image),
                         "用手机相机扫描此二维码连接电脑",
                         StringComparison.Ordinal));
-                var placeholder = Descendants(lanPage).OfType<TextBlock>()
-                    .Single(text => string.Equals(
-                        text.Text, "启动服务后显示二维码", StringComparison.Ordinal));
                 var pinWarning = Descendants(lanPage).OfType<TextBlock>()
                     .Single(text => text.Text.Contains("请勿截图或转发", StringComparison.Ordinal));
                 var prefillHint = Descendants(lanPage).OfType<TextBlock>()
                     .Single(text => text.Text.Contains("自动填入 PIN", StringComparison.Ordinal));
                 Assert.Contains("PIN", pinWarning.Text, StringComparison.Ordinal);
-                Assert.Contains("仍需在手机上点击", prefillHint.Text, StringComparison.Ordinal);
+                Assert.Contains("请在手机上点击", prefillHint.Text, StringComparison.Ordinal);
 
                 Assert.Equal(Visibility.Collapsed, qrImage.Visibility);
                 Assert.Null(qrImage.Source);
-                Assert.Equal(Visibility.Visible, placeholder.Visibility);
+                Assert.Equal(Visibility.Visible, qrEmptyState.Visibility);
+                Assert.False(string.IsNullOrWhiteSpace(qrEmptyState.Text));
 
                 await panel.StartForTestingAsync(IPAddress.Loopback, 0);
                 Assert.True(panel.IsRunning, Describe(panel));
                 PumpUntil(
-                    () => qrImage.Source is not null && qrImage.Visibility == Visibility.Visible,
+                    () => qrImage.Source is not null && qrImage.Visibility == Visibility.Visible && qrEmptyState.Visibility == Visibility.Collapsed,
                     TimeSpan.FromSeconds(5),
                     Dispatcher.CurrentDispatcher);
                 window.UpdateLayout();
                 view.UpdateLayout();
                 Assert.Same(panel.QrCodeImage, qrImage.Source);
-                Assert.Equal(Visibility.Collapsed, placeholder.Visibility);
+                Assert.Equal(Visibility.Collapsed, qrEmptyState.Visibility);
 
                 await panel.StopAsync();
                 PumpUntil(
-                    () => qrImage.Source is null && placeholder.Visibility == Visibility.Visible,
+                    () => qrImage.Source is null && qrImage.Visibility == Visibility.Collapsed && qrEmptyState.Visibility == Visibility.Visible,
                     TimeSpan.FromSeconds(5),
                     Dispatcher.CurrentDispatcher);
                 window.UpdateLayout();
                 view.UpdateLayout();
                 Assert.Equal(Visibility.Collapsed, qrImage.Visibility);
-                Assert.Equal(Visibility.Visible, placeholder.Visibility);
+                Assert.Equal(Visibility.Visible, qrEmptyState.Visibility);
             }
             finally
             {
@@ -746,6 +1044,10 @@ public sealed class LanPanelUiTests
                 window?.Close();
                 if (panel is not null)
                 {
+                    if (panel.IsRunning)
+                    {
+                        await panel.StopAsync();
+                    }
                     await panel.DisposeAsync();
                 }
 
@@ -967,6 +1269,14 @@ public sealed class LanPanelUiTests
             .GetValue(queue)!;
         return ((IDictionary)leases).Contains(clientSubmissionId);
     }
+
+    private static void SetLanRunningForUiTest(LanPanelViewModel panel, bool isRunning) =>
+        typeof(LanPanelViewModel).GetProperty(nameof(LanPanelViewModel.IsRunning))!
+            .GetSetMethod(nonPublic: true)!
+            .Invoke(panel, new object[] { isRunning });
+
+    private static object? GetStyleSetterValue(Style style, DependencyProperty property) =>
+        style.Setters.OfType<Setter>().Single(setter => setter.Property == property).Value;
 
     private static T FindByAutomationId<T>(DependencyObject root, string automationId)
         where T : DependencyObject

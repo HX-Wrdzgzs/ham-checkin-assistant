@@ -30,6 +30,7 @@ public partial class FieldEditWindow : Window, INotifyPropertyChanged
             request.UnmatchedCurrent
                 .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .Select((value, index) => new UnmatchedTokenView(index, value)));
+        EmptyUnmatchedBanner.Visibility = UnmatchedTokens.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         RefreshParse();
         Loaded += (_, _) =>
         {

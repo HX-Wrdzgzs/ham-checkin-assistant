@@ -36,7 +36,23 @@ $env:HAM_CHECKIN_NATIVE_UI_TEST = '1'
   --filter "Category!=Hardware"
 ```
 
-当前工作树最近一次结果：Core `253/253`、UI `64/64`，合计 **317/317 passed**。
+2026-11-28 工作树验收（SDK `10.0.401`；.NET runtimes `10.0.12`）：Release build exit 0，0 errors / 50 warnings（并非无警告）；`Category!=Hardware` 测试 Core `311/311` + UI `85/85`，合计 **396/396 passed**，0 failed / 0 skipped。补充聚焦检查：取消无副作用 1 passed；合成 `.xlsx` SHA-256 不变 1 passed。
+
+验收日志：
+
+- Release build：`%TEMP%\opencode\ham-session-delete-major-build-20261128.log`
+- 全量非硬件测试：`%TEMP%\opencode\ham-session-delete-major-tests-20261128.log`
+- 聚焦检查：`%TEMP%\opencode\ham-session-delete-focused-20261128-a12ca6028c154ad6b00f6af617cc768c.log`
+
+2026-11-29 NAT-T004 聚焦本机证据（目标测试与构建，不是全套测试）：
+
+- Core `NativeBackupTests`：32/32 passed，0 failed / 0 skipped。
+- UI `NativeBackupUiTests`：5/5 passed，0 failed / 0 skipped。
+- Release solution build：exit 0，0 errors / 80 warnings。
+- 日志：Core `C:\Users\wrdzgzs\AppData\Local\Temp\opencode\NAT-T004-291-final-core.log`；UI `C:\Users\wrdzgzs\AppData\Local\Temp\opencode\NAT-T004-288-ui-tests-20261129.log`；build `C:\Users\wrdzgzs\AppData\Local\Temp\opencode\NAT-T004-288-release-build-20261129.log`。
+- 仅合成隔离SQLite：恢复写入 `AppPaths.BackupRoot/native/restored` 独立副本，不覆盖/激活活动数据库；用户合同为备份不加密（UI警告）、无限保留且不自动删除。测试对账逐表定义、列、全部行/值及submission_id/sequence；manifest核对计数、SHA-256、quick_check和FK violations；损坏/SHA校验失败及占用目标均拒绝。`BeforeSnapshot` 注入的“disk-full”只证明操作不发布并留下unpublished staging；这是合成故障注入，不是真实设备空间测试。
+- Review边界：WAL `journal_mode` PRAGMA位于schema事务之外，失败回滚不保证撤销持久WAL模式切换。未单独运行 `Initialize` 事务中途取消测试；`NativeBackupTests.cs:316-349`仅覆盖预取消及重试。
+- 不代表NAT-T005/006/007、真实历史库迁移、生产灾难恢复、真实桌面UI/DPI/IME/读屏或设备验收。
 
 - 硬件/麦克风测试需要 `HAM_CHECKIN_NATIVE_HARDWARE_TEST=1` 和真实设备，未设置时不会冒充通过。
 - 真实网络、生产库迁移、更新安装/发布不在普通测试范围内，需单独授权。

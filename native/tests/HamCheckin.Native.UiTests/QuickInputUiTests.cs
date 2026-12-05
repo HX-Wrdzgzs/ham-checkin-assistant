@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using System.IO;
@@ -23,6 +25,23 @@ using Microsoft.Data.Sqlite;
 using Xunit;
 
 namespace HamCheckin.Native.UiTests;
+
+internal static class WpfResourceAssemblyModuleInitializer
+{
+    [System.Runtime.CompilerServices.ModuleInitializer]
+    internal static void Initialize()
+    {
+        var appAssembly = typeof(NativeApplication).Assembly;
+        var resourceAssemblyField = typeof(Application).GetField(
+            "_resourceAssembly", BindingFlags.Static | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("WPF resource assembly field was not found.");
+        resourceAssemblyField.SetValue(null, appAssembly);
+        if (Application.ResourceAssembly != appAssembly)
+        {
+            throw new InvalidOperationException("WPF resource assembly did not resolve to the App assembly.");
+        }
+    }
+}
 
 [CollectionDefinition("Native WPF application", DisableParallelization = true)]
 public sealed class NativeWpfApplicationFixtureGroup : ICollectionFixture<WpfDispatcherFixture>
@@ -919,15 +938,52 @@ public sealed class QuickInputUiTests
             var check = (Button)window.FindName("CheckButton")!;
             var sponsor = (Button)window.FindName("SponsorButton")!;
 
-            Assert.Equal("1.0.20", version.Text);
+            Assert.Equal(NativeVersion.Current, version.Text);
             Assert.Equal("开发者：BA4THG（HX-Wrdzgzs）", developer.Text);
             Assert.Contains("当前已是最新", status.Text);
-            Assert.Contains("本地候选版", notes.Text);
+            Assert.Contains($"{NativeVersion.Current} 更新内容", notes.Text);
             Assert.Contains("未知尾缀保留待修正", notes.Text);
             Assert.True(check.IsEnabled);
             Assert.Equal("赞助开发", sponsor.Content);
 
             window.Close();
+        });
+    }
+
+    [Fact]
+    public void DialogWindowsSetThemeForegroundExplicitly()
+    {
+        _fixture.Run(() =>
+        {
+            var about = new AboutWindow();
+            var windows = new Window[]
+            {
+                about,
+                new SessionPickerWindow(Array.Empty<SessionInfo>()),
+                new SessionEditorWindow(null),
+                new FieldEditWindow(
+                    MainViewModel.CreatePreview(),
+                    new FieldEditRequest(0, FieldKind.Qth, string.Empty, string.Empty, string.Empty, 0, 1, "BA4THG", string.Empty))
+            };
+
+            try
+            {
+                foreach (var window in windows)
+                {
+                    var expected = Assert.IsType<SolidColorBrush>(window.TryFindResource("TextBrush"));
+                    var actual = Assert.IsType<SolidColorBrush>(
+                        System.Windows.Documents.TextElement.GetForeground(window));
+                    Assert.Equal(expected.Color, actual.Color);
+                }
+            }
+            finally
+            {
+                foreach (var window in windows)
+                {
+                    window.Close();
+                }
+                about.Dispose();
+            }
         });
     }
 
@@ -1249,7 +1305,7 @@ public sealed class QuickInputUiTests
     }
 
     [Trait("Category", "Hardware")]
-    [Fact]
+    [HardwareFact]
     public async Task MicrophoneEnumerationReturnsAUsableSnapshot()
     {
         RequireHardwareAuthorization();
@@ -1264,7 +1320,7 @@ public sealed class QuickInputUiTests
     }
 
     [Trait("Category", "Hardware")]
-    [Fact]
+    [HardwareFact]
     public async Task FirstMicrophoneCanOpenAndReturnPcmForDebugging()
     {
         RequireHardwareAuthorization();
@@ -1427,7 +1483,7 @@ public sealed class QuickInputUiTests
     }
 
     [Trait("Category", "Hardware")]
-    [Fact]
+    [HardwareFact]
     public async Task ApplicationAndMicrophoneRecordingWritesVideoAndAacStreams()
     {
         RequireHardwareAuthorization();
@@ -1814,6 +1870,270 @@ public sealed class QuickInputUiTests
     }
 
     [Fact]
+    public async Task QuickWindowMemoryHintSurvivesEnterSubmissionAndSQLiteReadback()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "HAMCheckin.Native.UiTests", Guid.NewGuid().ToString("N"));
+        var databasePath = Path.Combine(root, "data", "ham_checkin_native.db");
+        Directory.CreateDirectory(root);
+        var previousNetworkMode = RuntimeOptions.DisableNetwork;
+        NativeStore? store = null;
+        MainViewModel? viewModel = null;
+        try
+        {
+            RuntimeOptions.Configure(disableNetwork: true);
+            store = new NativeStore(databasePath);
+            await store.InitializeAsync();
+            var session = await store.GetOrCreateFirstSessionAsync(new DateOnly(2026, 11, 22));
+            await SeedCallsignHistoryAsync(store, session);
+
+            viewModel = new MainViewModel(
+                new CatalogService(),
+                store,
+                catalogDataRoot: Path.Combine(root, "data"),
+                importLegacyDatabase: false);
+            await viewModel.InitializeAsync();
+            if (viewModel.StartupUpdateCheckTask is not null)
+            {
+                await viewModel.StartupUpdateCheckTask;
+            }
+
+            viewModel.SetInputText("BA4RLL");
+            await WaitUntilAsync(
+                () => viewModel.CallsignHints.Any(static chip => chip.Field == FieldKind.Device),
+                TimeSpan.FromSeconds(5));
+
+            var selectedChip = viewModel.CallsignHints.First(static chip =>
+                chip.Field == FieldKind.Device && chip.Value == "海能达 PD-780");
+            var untouchedQth = viewModel.Qth;
+            var untouchedAntenna = viewModel.Antenna;
+            var untouchedPower = viewModel.Power;
+            var untouchedSignal = viewModel.Signal;
+            var submission = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            EventHandler onSubmitted = (_, _) => submission.TrySetResult(true);
+            viewModel.SubmissionSucceeded += onSubmitted;
+            try
+            {
+                _fixture.Run(() =>
+                {
+                    var window = new QuickWindow
+                    {
+                        Width = 560,
+                        Height = 280,
+                        WindowStyle = WindowStyle.None,
+                        ShowInTaskbar = false,
+                        DataContext = viewModel
+                    };
+                    window.Show();
+                    window.UpdateLayout();
+                    try
+                    {
+                        var input = (TextBox)window.FindName("QuickInputBox")!;
+                        Assert.Equal("BA4RLL", input.Text);
+
+                        var suggestion = VisualDescendants(window)
+                            .OfType<Button>()
+                            .Single(button => ReferenceEquals(button.Tag, selectedChip));
+                        Assert.Equal(Visibility.Visible, suggestion.Visibility);
+                        Assert.True(suggestion.IsVisible, "QuickWindow memory suggestion is not visible.");
+                        Assert.True(suggestion.IsEnabled, "QuickWindow memory suggestion is disabled.");
+                        Assert.True(suggestion.IsHitTestVisible, "QuickWindow memory suggestion is not hit-testable.");
+                        Assert.True(suggestion.ActualWidth > 0, "QuickWindow memory suggestion has no rendered width.");
+                        Assert.True(suggestion.ActualHeight > 0, "QuickWindow memory suggestion has no rendered height.");
+
+                        var buttonCenter = new Point(
+                            suggestion.ActualWidth / 2,
+                            suggestion.ActualHeight / 2);
+                        var centerInWindow = suggestion.TranslatePoint(buttonCenter, window);
+                        var hit = VisualTreeHelper.HitTest(window, centerInWindow);
+                        Assert.NotNull(hit);
+                        Assert.True(
+                            ReferenceEquals(hit.VisualHit, suggestion)
+                                || VisualDescendants(suggestion).Any(descendant =>
+                                    ReferenceEquals(descendant, hit.VisualHit)),
+                            "The rendered center of the memory suggestion did not hit its button.");
+
+                        // This raises ButtonBase.Click for handler/business-path coverage; it does not verify real mouse routing or system-cursor/hardware hit-testing.
+                        Assert.True(suggestion.Focus(), "QuickWindow memory suggestion could not receive keyboard focus.");
+                        Assert.False(input.IsKeyboardFocusWithin, "QuickWindow input retained focus before the memory suggestion handler ran.");
+                        suggestion.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, suggestion));
+                        Assert.True(input.IsKeyboardFocusWithin, "QuickWindow memory suggestion click did not restore input keyboard focus.");
+
+                        Assert.Equal(selectedChip.Value, viewModel.Device);
+                        Assert.Equal("呼号记忆", ParsedField(viewModel, FieldKind.Device).Source);
+                        Assert.Equal(untouchedQth, viewModel.Qth);
+                        Assert.Equal(untouchedAntenna, viewModel.Antenna);
+                        Assert.Equal(untouchedPower, viewModel.Power);
+                        Assert.Equal(untouchedSignal, viewModel.Signal);
+                        Assert.Equal("BA4RLL", input.Text);
+                        Assert.Equal("BA4RLL", viewModel.InputText);
+
+                        var source = PresentationSource.FromVisual(input)
+                            ?? throw new InvalidOperationException("QuickWindow input has no presentation source.");
+                        var enter = new KeyEventArgs(
+                            Keyboard.PrimaryDevice,
+                            source,
+                            Environment.TickCount,
+                            Key.Enter)
+                        {
+                            RoutedEvent = Keyboard.PreviewKeyDownEvent
+                        };
+                        input.RaiseEvent(enter);
+                        Assert.True(enter.Handled, "QuickWindow did not handle Enter for submission.");
+                    }
+                    finally
+                    {
+                        window.Close();
+                    }
+                });
+
+                await submission.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            }
+            finally
+            {
+                viewModel.SubmissionSucceeded -= onSubmitted;
+            }
+
+            var row = Assert.Single(
+                (await store.LoadRecentAsync(session.Id))
+                    .Where(static checkin => checkin.RawInput == "BA4RLL"));
+            Assert.Equal("BA4RLL", row.RawInput);
+            Assert.Equal("BA4RLL", row.Callsign);
+            Assert.Equal(selectedChip.Value, row.Device);
+            Assert.Equal(untouchedQth, row.Qth);
+            Assert.Equal(untouchedAntenna, row.Antenna);
+            Assert.Equal(untouchedPower, row.Power);
+            Assert.Equal(untouchedSignal, row.Signal);
+        }
+        finally
+        {
+            if (viewModel is not null)
+            {
+                await viewModel.DisposeAsync();
+            }
+            else if (store is not null)
+            {
+                await store.DisposeAsync();
+            }
+            SqliteConnection.ClearAllPools();
+            RuntimeOptions.Configure(disableNetwork: previousNetworkMode);
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task QuickWindowHandlesUndoSuggestionShortcutOutsideInputFocus()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "HAMCheckin.Native.UiTests", Guid.NewGuid().ToString("N"));
+        var databasePath = Path.Combine(root, "data", "ham_checkin_native.db");
+        Directory.CreateDirectory(root);
+        var previousNetworkMode = RuntimeOptions.DisableNetwork;
+        MainViewModel? viewModel = null;
+        try
+        {
+            RuntimeOptions.Configure(disableNetwork: true);
+            var store = new NativeStore(databasePath);
+            await store.InitializeAsync();
+            await store.GetOrCreateFirstSessionAsync(new DateOnly(2026, 11, 22));
+            viewModel = new MainViewModel(
+                new CatalogService(),
+                store,
+                catalogDataRoot: Path.Combine(root, "data"),
+                importLegacyDatabase: false,
+                loadPersistedShortcuts: false);
+            await viewModel.InitializeAsync();
+            if (viewModel.StartupUpdateCheckTask is not null)
+            {
+                await viewModel.StartupUpdateCheckTask;
+            }
+            if (viewModel.StartupCatalogLoadTask is not null)
+            {
+                await viewModel.StartupCatalogLoadTask;
+            }
+
+            var vm = viewModel;
+            vm.SetInputText("ba4aaa bj");
+            Assert.Contains("北京市", vm.QthCandidates);
+            var qthBeforeSelection = vm.Qth;
+            vm.SelectQthCandidate("北京市");
+            Assert.True(vm.CanUndoSuggestion);
+
+            // 合成的 KeyEventArgs 无法设置 Keyboard.Modifiers，路由测试改用无修饰键；
+            // 默认 Ctrl+Shift+Z 的手势匹配由 SuggestionUndoTests 覆盖。
+            vm.RestoreShortcutSnapshot(vm.ShortcutBindings
+                .Select(static binding => binding.ActionKey == "undo"
+                    ? binding with { Gesture = "F8" }
+                    : binding)
+                .ToArray());
+
+            _fixture.Run(() =>
+            {
+                var window = new QuickWindow
+                {
+                    Width = 560,
+                    Height = 280,
+                    WindowStyle = WindowStyle.None,
+                    ShowInTaskbar = false,
+                    DataContext = vm
+                };
+                window.Show();
+                window.UpdateLayout();
+                try
+                {
+                    KeyEventArgs PressKey(UIElement target, Key key)
+                    {
+                        var source = PresentationSource.FromVisual(window)
+                            ?? throw new InvalidOperationException("QuickWindow has no presentation source.");
+                        var args = new KeyEventArgs(
+                            Keyboard.PrimaryDevice,
+                            source,
+                            Environment.TickCount,
+                            key)
+                        {
+                            RoutedEvent = Keyboard.PreviewKeyDownEvent
+                        };
+                        target.RaiseEvent(args);
+                        return args;
+                    }
+
+                    var submit = (Button)window.FindName("QuickSubmitButton")!;
+                    var input = (TextBox)window.FindName("QuickInputBox")!;
+                    Assert.True(submit.Focus(), "QuickWindow submit button could not receive keyboard focus.");
+                    Assert.False(input.IsKeyboardFocusWithin, "QuickWindow input retained keyboard focus.");
+
+                    var undo = PressKey(submit, Key.F8);
+                    Assert.True(undo.Handled, "QuickWindow ignored undo while focus was on the submit button.");
+                    Assert.False(vm.CanUndoSuggestion);
+                    Assert.Equal(qthBeforeSelection, vm.Qth);
+
+                    var noSuggestion = PressKey(submit, Key.F8);
+                    Assert.False(noSuggestion.Handled, "QuickWindow handled undo with no pending suggestion.");
+                }
+                finally
+                {
+                    window.Close();
+                }
+            });
+        }
+        finally
+        {
+            if (viewModel is not null)
+            {
+                await viewModel.DisposeAsync();
+            }
+
+            SqliteConnection.ClearAllPools();
+            RuntimeOptions.Configure(disableNetwork: previousNetworkMode);
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public async Task ChangingInputRevisionClearsAppliedCallsignHintOverride()
     {
         var root = Path.Combine(Path.GetTempPath(), "HAMCheckin.Native.UiTests", Guid.NewGuid().ToString("N"));
@@ -1934,6 +2254,37 @@ public sealed class QuickInputUiTests
                 $"提交按钮底边 {submitBottom} 超出快捷窗口高度 {window.ActualHeight}");
 
             window.Close();
+        });
+    }
+
+    [Fact]
+    public void QuickWindowRootForegroundFollowsThemeTextBrush()
+    {
+        _fixture.Run(() =>
+        {
+            var viewModel = MainViewModel.CreatePreview();
+            var quick = new QuickWindow
+            {
+                Width = 560,
+                Height = 280,
+                WindowStyle = WindowStyle.None,
+                ShowInTaskbar = false,
+                DataContext = viewModel
+            };
+            quick.Show();
+            quick.UpdateLayout();
+
+            var themeText = Assert.IsType<SolidColorBrush>(Application.Current!.Resources["TextBrush"]);
+            var windowForeground = Assert.IsType<SolidColorBrush>(
+                quick.GetValue(System.Windows.Documents.TextElement.ForegroundProperty));
+            Assert.Equal(themeText.Color, windowForeground.Color);
+
+            var title = VisualDescendants(quick)
+                .OfType<TextBlock>()
+                .First(textBlock => textBlock.Text == viewModel.SessionTitle);
+            Assert.Equal(themeText.Color, Assert.IsType<SolidColorBrush>(title.Foreground).Color);
+
+            quick.Close();
         });
     }
 
@@ -2275,19 +2626,20 @@ public sealed class QuickInputUiTests
 
     private static void RequireHardwareAuthorization()
     {
-        if (!string.Equals(
-                Environment.GetEnvironmentVariable("HAM_CHECKIN_NATIVE_HARDWARE_TEST"),
-                "1",
-                StringComparison.Ordinal))
+        if (!HardwareTestAuthorization.IsAuthorized)
         {
-            throw Xunit.Sdk.SkipException.ForSkip(
-                "Hardware tests require explicit local authorization with HAM_CHECKIN_NATIVE_HARDWARE_TEST=1.");
+            throw new InvalidOperationException(HardwareTestAuthorization.SkipReason);
         }
     }
 
     private static async Task<IReadOnlyList<MicrophoneDevice>> EnumerateMicrophonesAsync()
     {
         var enumeration = Task.Run(MicrophoneCapture.EnumerateDevices);
+        _ = enumeration.ContinueWith(
+            static task => { _ = task.Exception; },
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
         try
         {
             return await enumeration.WaitAsync(HardwareProbeTimeout);
@@ -2297,6 +2649,30 @@ public sealed class QuickInputUiTests
             throw new TimeoutException(
                 "Microphone enumeration exceeded 10 seconds; the native device probe cannot be canceled.",
                 exception);
+        }
+    }
+}
+
+internal static class HardwareTestAuthorization
+{
+    internal const string SkipReason =
+        "Hardware tests require explicit local authorization with HAM_CHECKIN_NATIVE_HARDWARE_TEST=1.";
+
+    internal static bool IsAuthorized =>
+        string.Equals(
+            Environment.GetEnvironmentVariable("HAM_CHECKIN_NATIVE_HARDWARE_TEST"),
+            "1",
+            StringComparison.Ordinal);
+}
+
+[AttributeUsage(AttributeTargets.Method, AllowMultiple = false)]
+public sealed class HardwareFactAttribute : Xunit.FactAttribute
+{
+    public HardwareFactAttribute()
+    {
+        if (!HardwareTestAuthorization.IsAuthorized)
+        {
+            Skip = HardwareTestAuthorization.SkipReason;
         }
     }
 }

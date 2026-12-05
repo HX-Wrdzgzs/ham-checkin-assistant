@@ -111,9 +111,9 @@ public partial class QuickWindow : Window
         QuickInputBox.Focus();
     }
 
-    private void UndoCallsignHint_Click(object sender, RoutedEventArgs e)
+    private void UndoSuggestion_Click(object sender, RoutedEventArgs e)
     {
-        _viewModel?.UndoCallsignHint();
+        _viewModel?.UndoSuggestion();
         QuickInputBox.Focus();
     }
 
@@ -199,6 +199,18 @@ public partial class QuickWindow : Window
                  && ShortcutGesture.Matches(clearGesture, e))
         {
             viewModel.ClearCommand.Execute(null);
+            e.Handled = true;
+        }
+    }
+
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (DataContext is MainViewModel viewModel
+            && viewModel.CanUndoSuggestion
+            && viewModel.GetShortcut("undo")?.Gesture is { } undoGesture
+            && ShortcutGesture.Matches(undoGesture, e))
+        {
+            viewModel.UndoSuggestion();
             e.Handled = true;
         }
     }

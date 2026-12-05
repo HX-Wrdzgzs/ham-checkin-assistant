@@ -74,35 +74,65 @@ internal static class MediaFoundationNative
 [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 internal interface IMFAttributes
 {
+    [PreserveSig]
     int GetItem(ref Guid key, nint value);
+    [PreserveSig]
     int GetItemType(ref Guid key, out uint type);
+    [PreserveSig]
     int CompareItem(ref Guid key, nint value, out int result);
+    [PreserveSig]
     int Compare(IMFAttributes? theirs, uint matchType, out int result);
+    [PreserveSig]
     int GetUINT32(ref Guid key, out uint value);
+    [PreserveSig]
     int GetUINT64(ref Guid key, out ulong value);
+    [PreserveSig]
     int GetDouble(ref Guid key, out double value);
+    [PreserveSig]
     int GetGUID(ref Guid key, out Guid value);
+    [PreserveSig]
     int GetStringLength(ref Guid key, out uint length);
+    [PreserveSig]
     int GetString(ref Guid key, nint value, uint bufferSize, out uint length);
+    [PreserveSig]
     int GetAllocatedString(ref Guid key, out nint value, out uint length);
+    [PreserveSig]
     int GetBlobSize(ref Guid key, out uint size);
+    [PreserveSig]
     int GetBlob(ref Guid key, nint buffer, uint bufferSize, out uint size);
+    [PreserveSig]
     int GetAllocatedBlob(ref Guid key, out nint buffer, out uint size);
+    [PreserveSig]
     int GetUnknown(ref Guid key, ref Guid interfaceId, out nint value);
+    [PreserveSig]
     int SetItem(ref Guid key, nint value);
+    [PreserveSig]
     int DeleteItem(ref Guid key);
+    [PreserveSig]
     int DeleteAllItems();
+    [PreserveSig]
     int SetUINT32(ref Guid key, uint value);
+    [PreserveSig]
     int SetUINT64(ref Guid key, ulong value);
+    [PreserveSig]
     int SetDouble(ref Guid key, double value);
+    [PreserveSig]
     int SetGUID(ref Guid key, ref Guid value);
+    [PreserveSig]
     int SetString(ref Guid key, [MarshalAs(UnmanagedType.LPWStr)] string value);
+    [PreserveSig]
     int SetBlob(ref Guid key, nint buffer, uint bufferSize);
+    [PreserveSig]
     int SetUnknown(ref Guid key, nint unknown);
+    [PreserveSig]
     int LockStore();
+    [PreserveSig]
     int UnlockStore();
+    [PreserveSig]
     int GetCount(out uint count);
+    [PreserveSig]
     int GetItemByIndex(uint index, out Guid key, nint value);
+    [PreserveSig]
     int CopyAllItems(IMFAttributes destination);
 }
 
@@ -111,41 +141,76 @@ internal interface IMFAttributes
 [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 internal interface IMFMediaType
 {
+    [PreserveSig]
     int GetItem(ref Guid key, nint value);
+    [PreserveSig]
     int GetItemType(ref Guid key, out uint type);
+    [PreserveSig]
     int CompareItem(ref Guid key, nint value, out int result);
+    [PreserveSig]
     int Compare(IMFAttributes? theirs, uint matchType, out int result);
+    [PreserveSig]
     int GetUINT32(ref Guid key, out uint value);
+    [PreserveSig]
     int GetUINT64(ref Guid key, out ulong value);
+    [PreserveSig]
     int GetDouble(ref Guid key, out double value);
+    [PreserveSig]
     int GetGUID(ref Guid key, out Guid value);
+    [PreserveSig]
     int GetStringLength(ref Guid key, out uint length);
+    [PreserveSig]
     int GetString(ref Guid key, nint value, uint bufferSize, out uint length);
+    [PreserveSig]
     int GetAllocatedString(ref Guid key, out nint value, out uint length);
+    [PreserveSig]
     int GetBlobSize(ref Guid key, out uint size);
+    [PreserveSig]
     int GetBlob(ref Guid key, nint buffer, uint bufferSize, out uint size);
+    [PreserveSig]
     int GetAllocatedBlob(ref Guid key, out nint buffer, out uint size);
+    [PreserveSig]
     int GetUnknown(ref Guid key, ref Guid interfaceId, out nint value);
+    [PreserveSig]
     int SetItem(ref Guid key, nint value);
+    [PreserveSig]
     int DeleteItem(ref Guid key);
+    [PreserveSig]
     int DeleteAllItems();
+    [PreserveSig]
     int SetUINT32(ref Guid key, uint value);
+    [PreserveSig]
     int SetUINT64(ref Guid key, ulong value);
+    [PreserveSig]
     int SetDouble(ref Guid key, double value);
+    [PreserveSig]
     int SetGUID(ref Guid key, ref Guid value);
+    [PreserveSig]
     int SetString(ref Guid key, [MarshalAs(UnmanagedType.LPWStr)] string value);
+    [PreserveSig]
     int SetBlob(ref Guid key, nint buffer, uint bufferSize);
+    [PreserveSig]
     int SetUnknown(ref Guid key, nint unknown);
+    [PreserveSig]
     int LockStore();
+    [PreserveSig]
     int UnlockStore();
+    [PreserveSig]
     int GetCount(out uint count);
+    [PreserveSig]
     int GetItemByIndex(uint index, out Guid key, nint value);
+    [PreserveSig]
     int CopyAllItems(IMFAttributes destination);
+    [PreserveSig]
     int GetMajorType(out Guid majorType);
+    [PreserveSig]
     int IsCompressedFormat(out int compressed);
+    [PreserveSig]
     int IsEqual(IMFMediaType mediaType, out uint flags);
-    int GetRepresentation(ref Guid representation, out nint value);
-    int FreeRepresentation(ref Guid representation, nint value);
+    [PreserveSig]
+    int GetRepresentation(Guid representation, out nint value);
+    [PreserveSig]
+    int FreeRepresentation(Guid representation, nint value);
 }
 
 [ComImport]
@@ -153,10 +218,15 @@ internal interface IMFMediaType
 [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 internal interface IMFMediaBuffer
 {
+    [PreserveSig]
     int Lock(out nint buffer, out uint maxLength, out uint currentLength);
+    [PreserveSig]
     int Unlock();
+    [PreserveSig]
     int GetCurrentLength(out uint currentLength);
+    [PreserveSig]
     int SetCurrentLength(uint currentLength);
+    [PreserveSig]
     int GetMaxLength(out uint maxLength);
 }
 
@@ -165,49 +235,93 @@ internal interface IMFMediaBuffer
 [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 internal interface IMFSample
 {
+    [PreserveSig]
     int GetItem(ref Guid key, nint value);
+    [PreserveSig]
     int GetItemType(ref Guid key, out uint type);
+    [PreserveSig]
     int CompareItem(ref Guid key, nint value, out int result);
+    [PreserveSig]
     int Compare(IMFAttributes? theirs, uint matchType, out int result);
+    [PreserveSig]
     int GetUINT32(ref Guid key, out uint value);
+    [PreserveSig]
     int GetUINT64(ref Guid key, out ulong value);
+    [PreserveSig]
     int GetDouble(ref Guid key, out double value);
+    [PreserveSig]
     int GetGUID(ref Guid key, out Guid value);
+    [PreserveSig]
     int GetStringLength(ref Guid key, out uint length);
+    [PreserveSig]
     int GetString(ref Guid key, nint value, uint bufferSize, out uint length);
+    [PreserveSig]
     int GetAllocatedString(ref Guid key, out nint value, out uint length);
+    [PreserveSig]
     int GetBlobSize(ref Guid key, out uint size);
+    [PreserveSig]
     int GetBlob(ref Guid key, nint buffer, uint bufferSize, out uint size);
+    [PreserveSig]
     int GetAllocatedBlob(ref Guid key, out nint buffer, out uint size);
+    [PreserveSig]
     int GetUnknown(ref Guid key, ref Guid interfaceId, out nint value);
+    [PreserveSig]
     int SetItem(ref Guid key, nint value);
+    [PreserveSig]
     int DeleteItem(ref Guid key);
+    [PreserveSig]
     int DeleteAllItems();
+    [PreserveSig]
     int SetUINT32(ref Guid key, uint value);
+    [PreserveSig]
     int SetUINT64(ref Guid key, ulong value);
+    [PreserveSig]
     int SetDouble(ref Guid key, double value);
+    [PreserveSig]
     int SetGUID(ref Guid key, ref Guid value);
+    [PreserveSig]
     int SetString(ref Guid key, [MarshalAs(UnmanagedType.LPWStr)] string value);
+    [PreserveSig]
     int SetBlob(ref Guid key, nint buffer, uint bufferSize);
+    [PreserveSig]
     int SetUnknown(ref Guid key, nint unknown);
+    [PreserveSig]
     int LockStore();
+    [PreserveSig]
     int UnlockStore();
+    [PreserveSig]
     int GetCount(out uint count);
+    [PreserveSig]
     int GetItemByIndex(uint index, out Guid key, nint value);
+    [PreserveSig]
     int CopyAllItems(IMFAttributes destination);
+    [PreserveSig]
     int GetSampleFlags(out uint flags);
+    [PreserveSig]
     int SetSampleFlags(uint flags);
+    [PreserveSig]
     int GetSampleTime(out long time);
+    [PreserveSig]
     int SetSampleTime(long time);
+    [PreserveSig]
     int GetSampleDuration(out long duration);
+    [PreserveSig]
     int SetSampleDuration(long duration);
+    [PreserveSig]
     int GetBufferCount(out uint count);
+    [PreserveSig]
     int GetBufferByIndex(uint index, out IMFMediaBuffer buffer);
+    [PreserveSig]
     int ConvertToContiguousBuffer(out IMFMediaBuffer buffer);
+    [PreserveSig]
     int AddBuffer(IMFMediaBuffer buffer);
+    [PreserveSig]
     int RemoveBufferByIndex(uint index);
+    [PreserveSig]
     int RemoveAllBuffers();
+    [PreserveSig]
     int GetTotalLength(out uint length);
+    [PreserveSig]
     int CopyToBuffer(IMFMediaBuffer buffer);
 }
 
@@ -216,15 +330,26 @@ internal interface IMFSample
 [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 internal interface IMFSinkWriter
 {
+    [PreserveSig]
     int AddStream(IMFMediaType targetMediaType, out uint streamIndex);
+    [PreserveSig]
     int SetInputMediaType(uint streamIndex, IMFMediaType inputMediaType, nint encodingParameters);
+    [PreserveSig]
     int BeginWriting();
+    [PreserveSig]
     int WriteSample(uint streamIndex, IMFSample sample);
+    [PreserveSig]
     int SendStreamTick(uint streamIndex, long timestamp);
+    [PreserveSig]
     int PlaceMarker(uint streamIndex, nint context);
+    [PreserveSig]
     int NotifyEndOfSegment(uint streamIndex);
+    [PreserveSig]
     int Flush(uint streamIndex);
+    [PreserveSig]
     int Finalize();
+    [PreserveSig]
     int GetServiceForStream(uint streamIndex, ref Guid service, ref Guid interfaceId, out nint value);
+    [PreserveSig]
     int GetStatistics(uint streamIndex, nint statistics);
 }

@@ -9,12 +9,14 @@ namespace HamCheckin.Native.App.Views;
 public partial class SessionPickerWindow : Window
 {
     public SessionInfo? SelectedSession => SessionList.SelectedItem as SessionInfo;
+    public long? DeleteRequestedSessionId { get; private set; }
 
     public SessionPickerWindow(IReadOnlyList<SessionInfo> sessions)
     {
         InitializeComponent();
         SourceInitialized += (_, _) => WindowsBackdrop.Apply(this);
         SessionList.ItemsSource = sessions;
+        EmptySessionsBanner.Visibility = sessions.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (sessions.Count > 0)
         {
             SessionList.SelectedIndex = 0;
@@ -38,6 +40,18 @@ public partial class SessionPickerWindow : Window
         {
             DialogResult = true;
         }
+    }
+
+    private void Delete_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedSession is null)
+        {
+            MessageBox.Show("请先选择一个场次。", "删除场次", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        DeleteRequestedSessionId = SelectedSession.Id;
+        DialogResult = true;
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e) => DialogResult = false;

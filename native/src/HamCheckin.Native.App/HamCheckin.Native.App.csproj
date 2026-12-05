@@ -7,7 +7,6 @@
     <RootNamespace>HamCheckin.Native.App</RootNamespace>
     <AssemblyName>HAM点名助手</AssemblyName>
     <ApplicationIcon>Assets\logo-icon.ico</ApplicationIcon>
-    <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyTitle>HAM 点名助手 Windows 原生版</AssemblyTitle>
     <Product>HAM 点名助手 Windows 原生版</Product>
     <Description>面向 Windows 的轻量、键盘优先业余无线电点名助手原生稳定版。</Description>
@@ -15,8 +14,10 @@
     <Authors>HX-Wrdzgzs</Authors>
     <NeutralLanguage>zh-CN</NeutralLanguage>
     <Version>1.0.20</Version>
-    <FileVersion>1.0.20.0</FileVersion>
-    <AssemblyVersion>1.0.20.0</AssemblyVersion>
+    <_GeneratedApplicationManifest>$(BaseIntermediateOutputPath)$(Configuration)\$(TargetFramework)\app.manifest</_GeneratedApplicationManifest>
+    <_NumericManifestVersion Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(Version)', '^[0-9]+\.[0-9]+\.[0-9]+$'))">$(Version).0</_NumericManifestVersion>
+    <_NumericManifestVersion Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(Version)', '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$'))">$(Version)</_NumericManifestVersion>
+    <ApplicationManifest>$(_GeneratedApplicationManifest)</ApplicationManifest>
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
@@ -34,4 +35,19 @@
   <ItemGroup>
     <PackageReference Include="QRCoder" Version="1.6.0" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="$(_GeneratedApplicationManifest)"
+          Link="VersionAuthority\app.manifest"
+          CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="GenerateVersionedApplicationManifest" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(_NumericManifestVersion)' == ''"
+           Text="The App Version must contain 3 or 4 dot-separated ASCII numeric components; prerelease versions are not supported." />
+    <MakeDir Directories="$(BaseIntermediateOutputPath)$(Configuration)\$(TargetFramework)" />
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\app.manifest"
+          DestinationFiles="$(_GeneratedApplicationManifest)" />
+    <XmlPoke XmlInputPath="$(_GeneratedApplicationManifest)"
+             Query="/*[local-name()='assembly']/*[local-name()='assemblyIdentity']/@version"
+             Value="$(_NumericManifestVersion)" />
+  </Target>
 </Project>

@@ -1,4 +1,5 @@
 using System.IO;
+using System.Reflection;
 using Xunit;
 using HamCheckin.Native.App.ViewModels;
 using HamCheckin.Native.Core;
@@ -233,7 +234,104 @@ public sealed class CatalogPublicationViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task StartupDisplaysLegacyImportMessageAgainFromCompletedMarker()
+    public async Task CorruptQthDatabaseKeepsPreviousTreeAndReportsFailure()
+    {
+        var service = new CatalogService((baseline, _, _) =>
+            Task.FromResult((baseline, CreateReport(baseline))));
+        await using var viewModel = CreateViewModel(service);
+        Assert.True(await viewModel.RefreshQthPackagesAsync("已载入本地地点包树"));
+        var previousTree = viewModel.QthPackages.ToArray();
+        Assert.NotEmpty(previousTree);
+        await File.WriteAllBytesAsync(
+            Path.Combine(_root, "qth_places.db"),
+            "not a sqlite database"u8.ToArray());
+
+        var refreshed = await viewModel.RefreshQthPackagesAsync("失败时不应写成这份成功文案");
+
+        Assert.False(refreshed);
+        Assert.Equal(previousTree, viewModel.QthPackages.ToArray());
+        Assert.Contains("已保留旧树", viewModel.LocationStatus);
+        Assert.Contains("地点包库读取失败", viewModel.StatusMessage);
+        Assert.DoesNotContain("失败时不应写成这份成功文案", viewModel.StatusMessage);
+    }
+
+    [Fact]
+    public async Task CorruptQthTreeDuringPublishedLoadDoesNotOverwriteFailureWithReady()
+    {
+        var service = new CatalogService((baseline, _, _) =>
+            Task.FromResult((baseline, CreateReport(baseline))));
+        await using var viewModel = CreateViewModel(service);
+        Assert.True(await viewModel.RefreshQthPackagesAsync("已载入本地地点包树"));
+        var previousTree = viewModel.QthPackages.ToArray();
+        await File.WriteAllBytesAsync(
+            Path.Combine(_root, "qth_places.db"),
+            "not a sqlite database"u8.ToArray());
+
+        await viewModel.LoadCatalogInBackgroundAsync(CancellationToken.None);
+
+        Assert.Equal(previousTree, viewModel.QthPackages.ToArray());
+        Assert.Contains("地点包树刷新失败", viewModel.TaskSummary);
+        Assert.DoesNotContain("本地资料库已就绪", viewModel.TaskSummary);
+        Assert.Contains("已保留旧树", viewModel.LocationStatus);
+        Assert.DoesNotContain("资料库加载失败", viewModel.CatalogSummary);
+    }
+
+    [Fact]
+    public async Task CancelCatalogKeepsBusyAndExposesCancellingState()
+    {
+        var service = new CatalogService((baseline, _, _) =>
+            Task.FromResult((baseline, CreateReport(baseline))));
+        await using var viewModel = CreateViewModel(service);
+        var cancellation = new CancellationTokenSource();
+        SetPrivateField(viewModel, "_catalogCancellation", cancellation);
+        SetPrivateField(viewModel, "_isCatalogBusy", true);
+
+        viewModel.CancelCatalog();
+
+        Assert.True(viewModel.IsCatalogBusy);
+        Assert.True(viewModel.IsCatalogCancelling);
+        Assert.False(viewModel.CanStartCatalog);
+        Assert.True(cancellation.IsCancellationRequested);
+        Assert.Equal("正在取消…", viewModel.MiitStatus);
+        Assert.Contains("正在取消", viewModel.TaskSummary);
+        Assert.Contains("正在取消", viewModel.StatusMessage);
+    }
+
+    [Fact]
+    public async Task CancellingDuringCatalogReloadSettlesMiitStatusAndClearsBusy()
+    {
+        var reloadStarted = NewSignalCompletion();
+        var pendingReload = NewLoadCompletion();
+        var service = new CatalogService((baseline, _, cancellationToken) =>
+        {
+            reloadStarted.TrySetResult(true);
+            return pendingReload.Task.WaitAsync(cancellationToken);
+        });
+        await using var viewModel = CreateViewModel(service);
+        viewModel.MiitSyncForTesting = (_, _, _) => Task.FromResult(new MiitSyncReport(
+            "test-sync", "ok", 1, 1, 0, 0, 0, 1, 1, 0, "isolated.db", "controlled"));
+
+        var operation = viewModel.RefreshCatalogAsync(firstDownload: false);
+        await reloadStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(viewModel.IsCatalogBusy);
+        Assert.False(viewModel.IsCatalogCancelling);
+        Assert.False(viewModel.CanStartCatalog);
+
+        viewModel.CancelCatalog();
+
+        Assert.True(viewModel.IsCatalogCancelling);
+        Assert.Equal("正在取消…", viewModel.MiitStatus);
+        await operation.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.False(viewModel.IsCatalogBusy);
+        Assert.False(viewModel.IsCatalogCancelling);
+        Assert.True(viewModel.CanStartCatalog);
+        Assert.NotEqual("正在取消…", viewModel.MiitStatus);
+        Assert.Contains("本地快照刷新已取消", viewModel.MiitStatus);
+    }
+
+    [Fact]
+    public async Task StartupWithLegacyDatabaseDoesNotImportFixedLegacySource()
     {
         var previousDataRootWasOverridden = AppPaths.IsOverridden;
         var previousDataRoot = AppPaths.Root;
@@ -248,28 +346,37 @@ public sealed class CatalogPublicationViewModelTests : IDisposable
             viewModel = CreateStartupViewModel();
             await viewModel.InitializeAsync();
 
-            Assert.Contains("已从旧版数据库导入 1 个场次、1 条签到", viewModel.StatusMessage);
             Assert.Contains("本地录入已就绪", viewModel.StatusMessage);
             Assert.True(viewModel.IsQuickInputAvailable);
             Assert.NotNull(await viewModel.GetSessionAsync());
-            var marker = await ReadScalarAsync(AppPaths.NativeDatabasePath,
-                "SELECT value FROM native_meta WHERE key = 'legacy_python_import'");
             Assert.Equal("1", await ReadScalarAsync(AppPaths.NativeDatabasePath,
-                "SELECT COUNT(*) FROM checkins WHERE submission_id LIKE 'legacy-python:%'"));
+                "SELECT COUNT(*) FROM sessions"));
+            Assert.Equal("0", await ReadScalarAsync(AppPaths.NativeDatabasePath,
+                "SELECT COUNT(*) FROM checkins"));
+            var migrationMarkerCount = await ReadScalarAsync(AppPaths.NativeDatabasePath,
+                "SELECT COUNT(*) FROM native_meta WHERE key = 'legacy_python_import'");
+            Assert.Equal("0", migrationMarkerCount);
+            Assert.True(File.Exists(AppPaths.LegacyDatabasePath));
+            Assert.Equal("1", await ReadScalarAsync(AppPaths.LegacyDatabasePath,
+                "SELECT COUNT(*) FROM sessions"));
+            Assert.Equal("1", await ReadScalarAsync(AppPaths.LegacyDatabasePath,
+                "SELECT COUNT(*) FROM checkins"));
 
             await viewModel.DisposeAsync();
             viewModel = null;
             viewModel = CreateStartupViewModel();
             await viewModel.InitializeAsync();
 
-            Assert.Contains("旧版数据库已经完成过迁移", viewModel.StatusMessage);
             Assert.Contains("本地录入已就绪", viewModel.StatusMessage);
             Assert.True(viewModel.IsQuickInputAvailable);
             Assert.NotNull(await viewModel.GetSessionAsync());
-            Assert.Equal(marker, await ReadScalarAsync(AppPaths.NativeDatabasePath,
-                "SELECT value FROM native_meta WHERE key = 'legacy_python_import'"));
             Assert.Equal("1", await ReadScalarAsync(AppPaths.NativeDatabasePath,
-                "SELECT COUNT(*) FROM checkins WHERE submission_id LIKE 'legacy-python:%'"));
+                "SELECT COUNT(*) FROM sessions"));
+            Assert.Equal("0", await ReadScalarAsync(AppPaths.NativeDatabasePath,
+                "SELECT COUNT(*) FROM checkins"));
+            Assert.Equal(migrationMarkerCount, await ReadScalarAsync(AppPaths.NativeDatabasePath,
+                "SELECT COUNT(*) FROM native_meta WHERE key = 'legacy_python_import'"));
+            Assert.True(File.Exists(AppPaths.LegacyDatabasePath));
         }
         finally
         {
@@ -293,7 +400,7 @@ public sealed class CatalogPublicationViewModelTests : IDisposable
     [Theory]
     [InlineData("completed")]
     [InlineData("skipped-native-data-exists")]
-    public async Task StartupDisplaysMessageForExistingLegacyMarkers(string markerStatus)
+    public async Task StartupWithExistingLegacyMarkerDoesNotImportFixedLegacySource(string markerStatus)
     {
         var previousDataRootWasOverridden = AppPaths.IsOverridden;
         var previousDataRoot = AppPaths.Root;
@@ -315,16 +422,6 @@ public sealed class CatalogPublicationViewModelTests : IDisposable
             viewModel = CreateStartupViewModel();
             await viewModel.InitializeAsync();
 
-            if (markerStatus == "skipped-native-data-exists")
-            {
-                Assert.Contains("原生数据库已有数据，未导入旧版数据库", viewModel.StatusMessage);
-                Assert.Contains("该标记不能证明旧版数据库已经完成过迁移", viewModel.StatusMessage);
-            }
-            else
-            {
-                Assert.Contains("旧版数据库已经完成过迁移", viewModel.StatusMessage);
-            }
-            Assert.Contains("历史映射不可追溯", viewModel.StatusMessage);
             Assert.Contains("本地录入已就绪", viewModel.StatusMessage);
             Assert.True(viewModel.IsQuickInputAvailable);
             Assert.Equal("本地已有场次", viewModel.SessionTitle);
@@ -335,6 +432,10 @@ public sealed class CatalogPublicationViewModelTests : IDisposable
                 "SELECT COUNT(*) FROM sessions"));
             Assert.Equal("0", await ReadScalarAsync(AppPaths.NativeDatabasePath,
                 "SELECT COUNT(*) FROM checkins WHERE submission_id LIKE 'legacy-python:%'"));
+            Assert.Equal("1", await ReadScalarAsync(AppPaths.LegacyDatabasePath,
+                "SELECT COUNT(*) FROM sessions"));
+            Assert.Equal("1", await ReadScalarAsync(AppPaths.LegacyDatabasePath,
+                "SELECT COUNT(*) FROM checkins"));
         }
         finally
         {
@@ -501,8 +602,14 @@ public sealed class CatalogPublicationViewModelTests : IDisposable
         Succeeded = succeeded
     };
 
+    private static void SetPrivateField(object target, string name, object value) =>
+        target.GetType()
+            .GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(target, value);
+
     public void Dispose()
     {
+        SqliteConnection.ClearAllPools();
         if (Directory.Exists(_root))
         {
             Directory.Delete(_root, recursive: true);

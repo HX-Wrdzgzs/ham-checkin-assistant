@@ -1,0 +1,65 @@
+<Grid x:Class="HamCheckin.Native.App.Views.Pages.RecordingPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+      xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+      mc:Ignorable="d"
+      MinWidth="0" ClipToBounds="True"
+      d:DesignWidth="1120" d:DesignHeight="740">
+    <Grid.Resources>
+        <Style x:Key="RecordingFieldLabel" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="FontSize" Value="{StaticResource FontSizeSmall}"/>
+            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+        </Style>
+    </Grid.Resources>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel MinWidth="0">
+            <TextBlock Text="录屏与麦克风" FontSize="21" FontWeight="Bold" Margin="0,0,0,14"/>
+            <Border Style="{StaticResource CardBorder}" Padding="17" Margin="0,0,0,11">
+                <StackPanel MinWidth="0">
+                    <TextBlock Text="录制输入" FontSize="16" FontWeight="Bold"/>
+                    <TextBlock Text="录制目标" Style="{StaticResource RecordingFieldLabel}" Margin="0,12,0,6"/>
+                    <Border Style="{StaticResource StateBanner.Info}">
+                        <StackPanel MinWidth="0">
+                            <TextBlock x:Name="RecordingTargetText" Text="HAM 点名助手窗口 · 正在读取窗口尺寸" FontSize="{StaticResource FontSizeBody}" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.AutomationId="recording-target"/>
+                        </StackPanel>
+                    </Border>
+                    <CheckBox x:Name="IncludeMicrophoneCheckBox" Content="同时录制麦克风（默认关闭）" IsChecked="False" Margin="0,14,0,4" Checked="IncludeMicrophoneChanged" Unchecked="IncludeMicrophoneChanged" AutomationProperties.AutomationId="recording-microphone-enabled"/>
+                    <TextBlock Text="麦克风设备" Style="{StaticResource RecordingFieldLabel}" Margin="0,8,0,6"/>
+                    <ComboBox x:Name="MicrophoneComboBox" DisplayMemberPath="DisplayName" AutomationProperties.Name="麦克风输入设备" AutomationProperties.AutomationId="recording-microphone"/>
+                    <WrapPanel Margin="0,10,0,0">
+                        <Button Style="{StaticResource BaseButton}" Content="刷新麦克风" Click="RefreshRecordingDevices_Click" Margin="0,0,6,0"/>
+                        <Button x:Name="TestMicrophoneButton" Style="{StaticResource BaseButton}" Content="测试麦克风" Click="TestMicrophone_Click" AutomationProperties.AutomationId="test-microphone"/>
+                    </WrapPanel>
+                    <ProgressBar x:Name="MicrophoneLevelBar" Maximum="1" Value="0" Margin="0,14,0,6"/>
+                    <TextBlock x:Name="MicrophoneStatusText" Text="尚未测试麦克风" FontSize="{StaticResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                    <TextBlock Text="输出文件（MP4）" Style="{StaticResource RecordingFieldLabel}" Margin="0,14,0,6"/>
+                    <Grid MinWidth="0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" MinWidth="0"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="RecordingPathBox" IsReadOnly="True" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource InputTextBox}" AutomationProperties.AutomationId="recording-output-path"/>
+                        <Button Grid.Column="1" Style="{StaticResource BaseButton}" Content="选择…" Margin="8,0,0,0" Click="BrowseRecordingPath_Click"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource CardBorder}" Padding="17">
+                <StackPanel MinWidth="0">
+                    <TextBlock Text="录制状态" FontSize="16" FontWeight="Bold"/>
+                    <TextBlock x:Name="RecordingStatusText" Text="未开始" FontSize="{StaticResource FontSizeInput}" FontWeight="SemiBold" Margin="0,14,0,4" TextWrapping="Wrap" AutomationProperties.AutomationId="recording-status" AutomationProperties.LiveSetting="Polite"/>
+                    <TextBlock x:Name="RecordingStatsText" Text="等待开始" FontSize="{StaticResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"/>
+                    <WrapPanel Margin="0,18,0,0">
+                        <Button x:Name="StartRecordingButton" Style="{StaticResource PrimaryButton}" Content="开始录制 MP4" Click="StartRecording_Click" AutomationProperties.AutomationId="start-recording"/>
+                        <Button x:Name="PauseRecordingButton" Style="{StaticResource BaseButton}" Content="暂停" IsEnabled="False" Click="PauseRecording_Click" Margin="7,0,0,0" AutomationProperties.AutomationId="pause-recording"/>
+                        <Button x:Name="StopRecordingButton" Style="{StaticResource BaseButton}" Content="停止并保存" IsEnabled="False" Click="StopRecording_Click" Margin="7,0,0,0" AutomationProperties.AutomationId="stop-recording"/>
+                    </WrapPanel>
+                    <Border Style="{StaticResource StateBanner.Warning}" Margin="0,18,0,0">
+                        <TextBlock Text="隐私提示：视频只包含 HAM 点名助手窗口客户区；开始前仍请确认窗口内没有不应记录的账号、密钥或敏感内容。" FontSize="{StaticResource FontSizeSmall}" Foreground="{DynamicResource WarningTextBrush}" TextWrapping="Wrap"/>
+                    </Border>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Grid>

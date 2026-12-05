@@ -4,6 +4,8 @@
 
 本页描述当前 `LegacyPythonMigration` 代码及其隔离合成测试所覆盖的范围，不代表完整旧版数据库格式目录，也不代表真实用户库迁移已验收。迁移器只处理旧库 `sessions` 与 `checkins` 的显式字段白名单；用 `PRAGMA table_info` 检查存在列，未列入查询的旧字段不导入。缺失表、未支持的 `user_version` 或身份列契约不匹配会拒绝整批导入（[源码](../src/HamCheckin.Native.Core/Storage/LegacyPythonMigration.cs#L292)、[版本校验](../src/HamCheckin.Native.Core/Storage/LegacyPythonMigration.cs#L553)）。
 
+> **当前状态（2026-12-04）**：迁移平台 allowlist 为空，公开预检 `LegacyPythonMigration.PreflightAsync` 恒定返回 `BlockedUnsupportedPlatform`，不访问源路径、不打开源 SQLite、不读取 schema/迁移版本/指纹/哈希/行数，也不创建备份或迁移写事务；回执 `SourcePresence=NotChecked`，五类内容字段为 `NotRead`，UI 明示“源存在性：未检查”。因此下文描述的读取/导入流程在当前产品中不可达，只作为后续平台验收的设计边界；不得据此声称迁移已可用。
+
 实现规则接受 `user_version` 1–5 且没有身份三元组列，或 6–10 且恰有 `external_source`、`external_uid`、`external_key` 三列。测试只对若干代表版本和合成 schema 作断言；不能据此推定所有历史发行版或自定义 schema 均兼容。
 
 ## sessions 字段
@@ -63,3 +65,5 @@
 ## 隔离验收证据
 
 `LegacyPythonMigrationTests` 的本地合成 SQLite 目标运行记录为 4 passed / 0 failed / 0 skipped（`legacy-python-migration-tests-20261115.log`）；测试分别覆盖可用字段/源与备份保留、NULL/缺列默认、选定版本身份契约与整批拒绝路径（[测试源码](../tests/HamCheckin.Native.Tests/LegacyPythonMigrationTests.cs#L12)、[默认值](../tests/HamCheckin.Native.Tests/LegacyPythonMigrationTests.cs#L177)、[版本与身份](../tests/HamCheckin.Native.Tests/LegacyPythonMigrationTests.cs#L428)）。这是有限合成 fixture 证据，不是所有旧版发行物、真实用户库或生产迁移 PASS。
+
+2026-12-04 复验记录：公开预检/空 allowlist 回执与迁移备份句柄安全修复后，`LegacyPythonMigrationTests` 45/45（连续 3 次）、`LegacyMigrationSnapshotTests` 8/8、`Category!=Hardware` 367/367、headless `LegacyMigrationUiTests` 1/1；Release build 0 errors。该记录只覆盖合成 SQLite/唯一 Temp 与 headless ViewModel，真实 WPF 桌面/DPI/IME/读屏、生产库和平台 allowlist 仍未验收；上段 2026-11-15 的 4 passed 记录保留为历史证据。

@@ -1,5 +1,6 @@
 using System.Data;
 using System.Globalization;
+using System.Runtime.ExceptionServices;
 using HamCheckin.Native.Core.Lan;
 using HamCheckin.Native.Core.Memory;
 using HamCheckin.Native.Core.Parsing;
@@ -14,10 +15,25 @@ namespace HamCheckin.Native.Core.Storage;
 public sealed class NativeStore : IAsyncDisposable
 {
     private const int SchemaVersion = 3;
+    private const string CheckinSelectColumns =
+        "id, session_id, sequence_no, checkin_time, callsign, qth_standard, device_standard, "
+        + "antenna_standard, power_standard, signal, source, raw_input, unmatched, updated_at";
+    private static readonly Lazy<Task<NativeSchemaContract>> CurrentSchemaContract =
+        new(CreateCurrentSchemaContractAsync);
     private readonly string _databasePath;
     private readonly string _connectionString;
     private readonly int _storeDelayMilliseconds;
     private readonly SemaphoreSlim _writeGate = new(1, 1);
+    private readonly SemaphoreSlim _initializerGate = new(1, 1);
+    private readonly object _lifecycleGate = new();
+    private bool _isInitialized;
+    private bool _isDisposed;
+    private bool _initializationBatchFailed;
+    private int _activeReadyLeaseCount;
+    private int _inFlightInitializerCount;
+    private TaskCompletionSource _lifecycleChanged =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private Task? _disposeTask;
 
     public NativeStore(string? databasePath = null, int? storeDelayMilliseconds = null)
     {
@@ -43,19 +59,261 @@ public sealed class NativeStore : IAsyncDisposable
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
-        var directory = Path.GetDirectoryName(_databasePath)
-            ?? throw new InvalidOperationException("无法确定数据库目录。");
-        Directory.CreateDirectory(directory);
+        lock (_lifecycleGate)
+        {
+            ThrowIfDisposedLocked();
+            if (_inFlightInitializerCount == 0)
+            {
+                _initializationBatchFailed = false;
+            }
 
-        await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+            _inFlightInitializerCount++;
+            _isInitialized = false;
+            SignalLifecycleChangedLocked();
+        }
+
+        var initializerGateAcquired = false;
+        var initializedSuccessfully = false;
+        Exception? initializationFailure = null;
+        try
+        {
+            await _initializerGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            initializerGateAcquired = true;
+            await WaitForReadyLeasesToDrainAsync(cancellationToken).ConfigureAwait(false);
+            lock (_lifecycleGate)
+            {
+                ThrowIfDisposedLocked();
+            }
+
+            var directory = Path.GetDirectoryName(_databasePath)
+                ?? throw new InvalidOperationException("无法确定数据库目录。");
+            Directory.CreateDirectory(directory);
+
+            await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+            var contract = await CurrentSchemaContract.Value
+                .WaitAsync(cancellationToken)
+                .ConfigureAwait(false);
+            await ValidateExistingSchemaVersionAsync(connection, cancellationToken)
+                .ConfigureAwait(false);
+            await ConfigureSchemaConnectionAsync(connection, cancellationToken).ConfigureAwait(false);
+
+            await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(
+                IsolationLevel.Serializable, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await InitializeSchemaAsync(connection, transaction, cancellationToken)
+                    .ConfigureAwait(false);
+                await ValidateCurrentSchemaAsync(connection, contract, transaction, cancellationToken)
+                    .ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+                await transaction.CommitAsync(CancellationToken.None).ConfigureAwait(false);
+                initializedSuccessfully = true;
+            }
+            catch (Exception exception)
+            {
+                try
+                {
+                    await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (Exception rollbackException)
+                {
+                    throw new AggregateException(
+                        "Native schema initialization failed and its transaction rollback also failed.",
+                        exception,
+                        rollbackException);
+                }
+
+                throw;
+            }
+        }
+        catch (Exception exception)
+        {
+            initializationFailure = exception;
+        }
+        finally
+        {
+            if (initializerGateAcquired)
+            {
+                _initializerGate.Release();
+            }
+
+            lock (_lifecycleGate)
+            {
+                if (_isDisposed)
+                {
+                    initializedSuccessfully = false;
+                    initializationFailure = new ObjectDisposedException(nameof(NativeStore));
+                }
+
+                if (initializationFailure is not null)
+                {
+                    _initializationBatchFailed = true;
+                }
+
+                _inFlightInitializerCount--;
+                _isInitialized = initializedSuccessfully
+                    && _inFlightInitializerCount == 0
+                    && !_initializationBatchFailed
+                    && !_isDisposed;
+                SignalLifecycleChangedLocked();
+            }
+        }
+
+        if (initializationFailure is not null)
+        {
+            ExceptionDispatchInfo.Capture(initializationFailure).Throw();
+        }
+    }
+
+    internal async ValueTask<IDisposable> AcquireReadyLeaseAsync(
+        CancellationToken cancellationToken = default)
+    {
+        while (true)
+        {
+            Task stateChange;
+            lock (_lifecycleGate)
+            {
+                ThrowIfDisposedLocked();
+                if (_inFlightInitializerCount != 0)
+                {
+                    stateChange = _lifecycleChanged.Task;
+                }
+                else
+                {
+                    if (!_isInitialized)
+                    {
+                        throw new InvalidOperationException(
+                            "NativeStore 尚未成功初始化，不能执行备份或恢复。");
+                    }
+
+                    _activeReadyLeaseCount++;
+                    return new ReadinessLease(this);
+                }
+            }
+
+            await stateChange.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private async Task WaitForReadyLeasesToDrainAsync(CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            Task stateChange;
+            lock (_lifecycleGate)
+            {
+                ThrowIfDisposedLocked();
+                if (_activeReadyLeaseCount == 0)
+                {
+                    return;
+                }
+
+                stateChange = _lifecycleChanged.Task;
+            }
+
+            await stateChange.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private async Task WaitForOperationsToDrainAsync()
+    {
+        while (true)
+        {
+            Task stateChange;
+            lock (_lifecycleGate)
+            {
+                if (_activeReadyLeaseCount == 0 && _inFlightInitializerCount == 0)
+                {
+                    return;
+                }
+
+                stateChange = _lifecycleChanged.Task;
+            }
+
+            await stateChange.ConfigureAwait(false);
+        }
+    }
+
+    private void ReleaseReadyLease()
+    {
+        lock (_lifecycleGate)
+        {
+            _activeReadyLeaseCount--;
+            if (_activeReadyLeaseCount == 0)
+            {
+                SignalLifecycleChangedLocked();
+            }
+        }
+    }
+
+    private void ThrowIfDisposedLocked()
+    {
+        if (_isDisposed)
+        {
+            throw new ObjectDisposedException(nameof(NativeStore));
+        }
+    }
+
+    private void SignalLifecycleChangedLocked()
+    {
+        var changed = _lifecycleChanged;
+        _lifecycleChanged = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        changed.TrySetResult();
+    }
+
+    private static async Task ConfigureSchemaConnectionAsync(
+        SqliteConnection connection,
+        CancellationToken cancellationToken)
+    {
         await using var command = connection.CreateCommand();
-        command.CommandText = $$"""
+        command.CommandText = """
             PRAGMA journal_mode = WAL;
             PRAGMA synchronous = NORMAL;
             PRAGMA foreign_keys = ON;
             PRAGMA busy_timeout = 2500;
             PRAGMA wal_autocheckpoint = 1000;
+            """;
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
 
+    private static async Task ValidateExistingSchemaVersionAsync(
+        SqliteConnection connection,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT EXISTS(
+                SELECT 1
+                FROM sqlite_master
+                WHERE type = 'table' AND name = 'native_meta'
+            )
+            """;
+        var hasNativeMeta = Convert.ToInt32(
+            await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false),
+            CultureInfo.InvariantCulture) != 0;
+        if (!hasNativeMeta)
+        {
+            return;
+        }
+
+        var existingSchemaVersion = await ReadSchemaVersionAsync(
+            connection, null, cancellationToken).ConfigureAwait(false);
+        if (existingSchemaVersion > SchemaVersion)
+        {
+            throw new InvalidDataException(
+                $"SQLite Native schema_version={existingSchemaVersion} 不受支持（当前版本 {SchemaVersion}）。");
+        }
+    }
+
+    private static async Task InitializeSchemaAsync(
+        SqliteConnection connection,
+        SqliteTransaction? transaction,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = $$"""
             CREATE TABLE IF NOT EXISTS native_meta (
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL
@@ -126,17 +384,167 @@ public sealed class NativeStore : IAsyncDisposable
                 is_undo INTEGER NOT NULL DEFAULT 0
             );
 
-            INSERT INTO native_meta(key, value) VALUES('schema_version', '{{SchemaVersion}}')
-            ON CONFLICT(key) DO UPDATE SET value = excluded.value;
             """;
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
 
         // 从早期 Native Preview 数据库升级时保留既有内容；正式版数据目录
         // 与旧 Python 数据库分开，因此不会触碰用户原有 ham_checkin.db。
-        await EnsureColumnAsync(connection, "sessions", "operator_callsign", "TEXT NOT NULL DEFAULT ''", cancellationToken);
-        await EnsureColumnAsync(connection, "sessions", "repeater_name", "TEXT NOT NULL DEFAULT ''", cancellationToken);
-        await EnsureColumnAsync(connection, "sessions", "workbook_path", "TEXT NOT NULL DEFAULT ''", cancellationToken);
-        await EnsureColumnAsync(connection, "sessions", "sheet_name", "TEXT NOT NULL DEFAULT ''", cancellationToken);
+        await EnsureColumnAsync(connection, transaction, "sessions", "operator_callsign", "TEXT NOT NULL DEFAULT ''", cancellationToken);
+        await EnsureColumnAsync(connection, transaction, "sessions", "repeater_name", "TEXT NOT NULL DEFAULT ''", cancellationToken);
+        await EnsureColumnAsync(connection, transaction, "sessions", "workbook_path", "TEXT NOT NULL DEFAULT ''", cancellationToken);
+        await EnsureColumnAsync(connection, transaction, "sessions", "sheet_name", "TEXT NOT NULL DEFAULT ''", cancellationToken);
+
+        await using var versionCommand = connection.CreateCommand();
+        versionCommand.Transaction = transaction;
+        versionCommand.CommandText = $$"""
+            INSERT INTO native_meta(key, value) VALUES('schema_version', '{{SchemaVersion}}')
+            ON CONFLICT(key) DO UPDATE SET value = excluded.value;
+            """;
+        await versionCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    internal static async Task<int> ValidateCurrentSchemaAsync(
+        SqliteConnection connection,
+        CancellationToken cancellationToken)
+    {
+        var contract = await CurrentSchemaContract.Value
+            .WaitAsync(cancellationToken)
+            .ConfigureAwait(false);
+        return await ValidateCurrentSchemaAsync(
+            connection, contract, null, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<int> ValidateCurrentSchemaAsync(
+        SqliteConnection connection,
+        NativeSchemaContract contract,
+        SqliteTransaction? transaction,
+        CancellationToken cancellationToken)
+    {
+        var userVersion = await ReadUserVersionAsync(connection, transaction, cancellationToken)
+            .ConfigureAwait(false);
+        if (userVersion != contract.UserVersion)
+        {
+            throw new InvalidDataException(
+                $"SQLite PRAGMA user_version={userVersion} 不受支持（当前 Native schema 合同要求 {contract.UserVersion}）。");
+        }
+
+        var schemaVersion = await ReadSchemaVersionAsync(connection, transaction, cancellationToken)
+            .ConfigureAwait(false);
+        if (schemaVersion != contract.SchemaVersion)
+        {
+            throw new InvalidDataException(
+                $"SQLite Native schema_version={schemaVersion} 不受支持（当前版本 {contract.SchemaVersion}）。");
+        }
+
+        foreach (var (tableName, requiredColumns) in contract.TableColumns)
+        {
+            var actualColumns = await ReadTableColumnsAsync(
+                connection, transaction, tableName, cancellationToken).ConfigureAwait(false);
+            var missingColumns = requiredColumns
+                .Where(column => !actualColumns.Contains(column))
+                .Order(StringComparer.Ordinal)
+                .ToArray();
+            if (missingColumns.Length != 0)
+            {
+                throw new InvalidDataException(
+                    $"SQLite 表 {tableName} 缺少当前 Native schema 必需列：{string.Join(", ", missingColumns)}。");
+            }
+        }
+
+        return schemaVersion;
+    }
+
+    private static async Task<NativeSchemaContract> CreateCurrentSchemaContractAsync()
+    {
+        var connectionString = new SqliteConnectionStringBuilder
+        {
+            DataSource = ":memory:",
+            Mode = SqliteOpenMode.ReadWriteCreate,
+            Pooling = false
+        }.ToString();
+        await using var connection = new SqliteConnection(connectionString);
+        await connection.OpenAsync().ConfigureAwait(false);
+        await ConfigureSchemaConnectionAsync(connection, CancellationToken.None).ConfigureAwait(false);
+        await InitializeSchemaAsync(connection, null, CancellationToken.None).ConfigureAwait(false);
+
+        var userVersion = await ReadUserVersionAsync(connection, null, CancellationToken.None)
+            .ConfigureAwait(false);
+        var schemaVersion = await ReadSchemaVersionAsync(connection, null, CancellationToken.None)
+            .ConfigureAwait(false);
+        var tableNames = new List<string>();
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name";
+            await using var reader = await command.ExecuteReaderAsync().ConfigureAwait(false);
+            while (await reader.ReadAsync().ConfigureAwait(false))
+            {
+                tableNames.Add(reader.GetString(0));
+            }
+        }
+
+        var tableColumns = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        foreach (var tableName in tableNames)
+        {
+            tableColumns.Add(
+                tableName,
+                await ReadTableColumnsAsync(connection, null, tableName, CancellationToken.None)
+                    .ConfigureAwait(false));
+        }
+
+        return new NativeSchemaContract(userVersion, schemaVersion, tableColumns);
+    }
+
+    private static async Task<int> ReadUserVersionAsync(
+        SqliteConnection connection,
+        SqliteTransaction? transaction,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "PRAGMA user_version";
+        return Convert.ToInt32(
+            await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false),
+            CultureInfo.InvariantCulture);
+    }
+
+    private static async Task<int> ReadSchemaVersionAsync(
+        SqliteConnection connection,
+        SqliteTransaction? transaction,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT value FROM native_meta WHERE key = 'schema_version'";
+        var value = Convert.ToString(
+            await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false),
+            CultureInfo.InvariantCulture);
+        if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var version)
+            || version <= 0)
+        {
+            throw new InvalidDataException("SQLite 缺少有效 native_meta.schema_version。");
+        }
+
+        return version;
+    }
+
+    private static async Task<HashSet<string>> ReadTableColumnsAsync(
+        SqliteConnection connection,
+        SqliteTransaction? transaction,
+        string tableName,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = $"PRAGMA table_info({tableName})";
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken)
+            .ConfigureAwait(false);
+        var columns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            columns.Add(reader.GetString(1));
+        }
+
+        return columns;
     }
 
     public async Task<SessionInfo> GetOrCreateFirstSessionAsync(
@@ -197,6 +605,66 @@ public sealed class NativeStore : IAsyncDisposable
         await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
         return await ReadSessionAsync(connection, null, "WHERE s.id = $id",
             new[] { ("$id", (object)sessionId) }, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<int> DeleteSessionAsync(
+        long sessionId,
+        CancellationToken cancellationToken = default)
+    {
+        await _writeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using var transaction = await connection.BeginTransactionAsync(
+                IsolationLevel.Serializable, cancellationToken).ConfigureAwait(false);
+            var sqliteTransaction = (SqliteTransaction)transaction;
+            try
+            {
+                await using (var exists = connection.CreateCommand())
+                {
+                    exists.Transaction = sqliteTransaction;
+                    exists.CommandText = "SELECT 1 FROM sessions WHERE id = $id LIMIT 1";
+                    AddParameter(exists, "$id", sessionId);
+                    if (await exists.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is null)
+                    {
+                        throw new KeyNotFoundException($"场次 {sessionId} 不存在。");
+                    }
+                }
+
+                int deletedCheckins;
+                await using (var deleteCheckins = connection.CreateCommand())
+                {
+                    deleteCheckins.Transaction = sqliteTransaction;
+                    deleteCheckins.CommandText = "DELETE FROM checkins WHERE session_id = $id";
+                    AddParameter(deleteCheckins, "$id", sessionId);
+                    deletedCheckins = await deleteCheckins.ExecuteNonQueryAsync(cancellationToken)
+                        .ConfigureAwait(false);
+                }
+
+                await using (var deleteSession = connection.CreateCommand())
+                {
+                    deleteSession.Transaction = sqliteTransaction;
+                    deleteSession.CommandText = "DELETE FROM sessions WHERE id = $id";
+                    AddParameter(deleteSession, "$id", sessionId);
+                    if (await deleteSession.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) != 1)
+                    {
+                        throw new KeyNotFoundException($"场次 {sessionId} 不存在。");
+                    }
+                }
+
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                return deletedCheckins;
+            }
+            catch
+            {
+                await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+                throw;
+            }
+        }
+        finally
+        {
+            _writeGate.Release();
+        }
     }
 
     public async Task<IReadOnlyList<SessionInfo>> ListSessionsAsync(
@@ -456,28 +924,158 @@ public sealed class NativeStore : IAsyncDisposable
     {
         await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var command = connection.CreateCommand();
-        command.CommandText = """
-            SELECT id, session_id, sequence_no, checkin_time, callsign,
-                   qth_standard, device_standard, antenna_standard, power_standard,
-                   signal, source, raw_input, unmatched, updated_at
+        command.CommandText = $"""
+            SELECT {CheckinSelectColumns}
             FROM checkins
             WHERE session_id = $session AND is_deleted = 0
             ORDER BY sequence_no DESC LIMIT $limit
             """;
         AddParameter(command, "$session", sessionId);
         AddParameter(command, "$limit", Math.Clamp(limit, 1, 5000));
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        var values = new List<CheckinEntry>();
-        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-        {
-            values.Add(ReadCheckin(reader));
-        }
-        return values;
+        return await ReadCheckinsAsync(command, cancellationToken).ConfigureAwait(false);
     }
 
-    public Task<IReadOnlyList<CheckinEntry>> LoadAllForExportAsync(
+    /// <summary>
+    /// 场次内未删除记录总数（COUNT，不是下一序号）。
+    /// </summary>
+    public async Task<int> CountCheckinsAsync(
         long sessionId,
-        CancellationToken cancellationToken = default) => LoadRecentAsync(sessionId, 500000, cancellationToken);
+        CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM checkins WHERE session_id = $session AND is_deleted = 0";
+        AddParameter(command, "$session", sessionId);
+        return Convert.ToInt32(
+            await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false),
+            CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// 按 sequence_no 倒序的 keyset 分页；beforeSequence 传上一页最后一条的序号，
+    /// null 表示第一页。返回顺序与最近列表一致（新→旧）。
+    /// </summary>
+    public async Task<IReadOnlyList<CheckinEntry>> LoadCheckinsPageAsync(
+        long sessionId,
+        long? beforeSequence,
+        int limit = 200,
+        CancellationToken cancellationToken = default)
+    {
+        if (limit is < 1 or > 500)
+        {
+            throw new ArgumentOutOfRangeException(nameof(limit), "分页大小必须在 1 到 500 之间。");
+        }
+
+        await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        var beforeFilter = beforeSequence is null ? string.Empty : " AND sequence_no < $before";
+        command.CommandText = $"""
+            SELECT {CheckinSelectColumns}
+            FROM checkins
+            WHERE session_id = $session AND is_deleted = 0{beforeFilter}
+            ORDER BY sequence_no DESC, id DESC LIMIT $limit
+            """;
+        AddParameter(command, "$session", sessionId);
+        if (beforeSequence is not null)
+        {
+            AddParameter(command, "$before", beforeSequence.Value);
+        }
+        AddParameter(command, "$limit", limit);
+        return await ReadCheckinsAsync(command, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// 在同一个 SQLite 读事务内读取 keyset 页与总数，保证 Items 与 Total 描述
+    /// 同一快照；空页也返回该快照下的 Total。
+    /// </summary>
+    public async Task<CheckinPage> LoadCheckinsPageWithCountAsync(
+        long sessionId,
+        long? beforeSequence,
+        int limit = 200,
+        CancellationToken cancellationToken = default)
+    {
+        if (limit is < 1 or > 500)
+        {
+            throw new ArgumentOutOfRangeException(nameof(limit), "分页大小必须在 1 到 500 之间。");
+        }
+
+        await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        // deferred：只读快照，不抢写锁；首次 SELECT 建立快照后 COUNT 与页读取
+        // 都停留在该快照，两读之间的提交对二者同样不可见。
+        await using var transaction = connection.BeginTransaction(deferred: true);
+
+        await using var count = connection.CreateCommand();
+        count.Transaction = transaction;
+        count.CommandText = "SELECT COUNT(*) FROM checkins WHERE session_id = $session AND is_deleted = 0";
+        AddParameter(count, "$session", sessionId);
+        var total = Convert.ToInt32(
+            await count.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false),
+            CultureInfo.InvariantCulture);
+
+        var beforeFilter = beforeSequence is null ? string.Empty : " AND sequence_no < $before";
+        await using var page = connection.CreateCommand();
+        page.Transaction = transaction;
+        page.CommandText = $"""
+            SELECT {CheckinSelectColumns}
+            FROM checkins
+            WHERE session_id = $session AND is_deleted = 0{beforeFilter}
+            ORDER BY sequence_no DESC, id DESC LIMIT $limit
+            """;
+        AddParameter(page, "$session", sessionId);
+        if (beforeSequence is not null)
+        {
+            AddParameter(page, "$before", beforeSequence.Value);
+        }
+        AddParameter(page, "$limit", limit);
+        var items = await ReadCheckinsAsync(page, cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(CancellationToken.None).ConfigureAwait(false);
+        return new CheckinPage(items, total);
+    }
+
+    /// <summary>
+    /// 场次最早的一页记录，按 sequence_no 升序返回（调用方负责反转显示）。
+    /// </summary>
+    public async Task<IReadOnlyList<CheckinEntry>> LoadOldestCheckinsAsync(
+        long sessionId,
+        int limit = 200,
+        CancellationToken cancellationToken = default)
+    {
+        if (limit is < 1 or > 500)
+        {
+            throw new ArgumentOutOfRangeException(nameof(limit), "分页大小必须在 1 到 500 之间。");
+        }
+
+        await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"""
+            SELECT {CheckinSelectColumns}
+            FROM checkins
+            WHERE session_id = $session AND is_deleted = 0
+            ORDER BY sequence_no ASC, id ASC LIMIT $limit
+            """;
+        AddParameter(command, "$session", sessionId);
+        AddParameter(command, "$limit", limit);
+        return await ReadCheckinsAsync(command, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// 导出用全量读取：不经过最近列表的 5000 条上限，返回场次内全部未删除记录（新→旧）。
+    /// </summary>
+    public async Task<IReadOnlyList<CheckinEntry>> LoadAllForExportAsync(
+        long sessionId,
+        CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"""
+            SELECT {CheckinSelectColumns}
+            FROM checkins
+            WHERE session_id = $session AND is_deleted = 0
+            ORDER BY sequence_no DESC, id DESC
+            """;
+        AddParameter(command, "$session", sessionId);
+        return await ReadCheckinsAsync(command, cancellationToken).ConfigureAwait(false);
+    }
 
     public async Task<FieldEditRequest?> CreateFieldEditRequestAsync(
         long checkinId,
@@ -600,6 +1198,13 @@ public sealed class NativeStore : IAsyncDisposable
     public async Task<string> QuickCheckAsync(CancellationToken cancellationToken = default)
     {
         await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        return await QuickCheckAsync(connection, cancellationToken).ConfigureAwait(false);
+    }
+
+    internal static async Task<string> QuickCheckAsync(
+        SqliteConnection connection,
+        CancellationToken cancellationToken = default)
+    {
         await using var command = connection.CreateCommand();
         command.CommandText = "PRAGMA quick_check";
         return Convert.ToString(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false),
@@ -657,10 +1262,8 @@ public sealed class NativeStore : IAsyncDisposable
     {
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = """
-            SELECT id, session_id, sequence_no, checkin_time, callsign,
-                   qth_standard, device_standard, antenna_standard, power_standard,
-                   signal, source, raw_input, unmatched, updated_at
+        command.CommandText = $"""
+            SELECT {CheckinSelectColumns}
             FROM checkins WHERE id = $id AND is_deleted = 0 LIMIT 1
             """;
         AddParameter(command, "$id", id);
@@ -678,10 +1281,8 @@ public sealed class NativeStore : IAsyncDisposable
     {
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = """
-            SELECT id, session_id, sequence_no, checkin_time, callsign,
-                   qth_standard, device_standard, antenna_standard, power_standard,
-                   signal, source, raw_input, unmatched, updated_at
+        command.CommandText = $"""
+            SELECT {CheckinSelectColumns}
             FROM checkins WHERE submission_id = $submission AND is_deleted = 0 LIMIT 1
             """;
         AddParameter(command, "$submission", submissionId);
@@ -809,16 +1410,35 @@ public sealed class NativeStore : IAsyncDisposable
         return string.Join(' ', remaining);
     }
 
+    private static async Task<IReadOnlyList<CheckinEntry>> ReadCheckinsAsync(
+        SqliteCommand command,
+        CancellationToken cancellationToken)
+    {
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var values = new List<CheckinEntry>();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            values.Add(ReadCheckin(reader));
+        }
+        return values;
+    }
+
     private static CheckinEntry ReadCheckin(SqliteDataReader reader) => new(
         reader.GetInt64(0), reader.GetInt64(1), reader.GetInt32(2), reader.GetString(3),
         reader.GetString(4), reader.GetString(5), reader.GetString(6), reader.GetString(7),
         reader.GetString(8), reader.GetString(9), reader.GetString(10), reader.GetString(11),
         reader.GetString(12), reader.GetString(13));
 
-    private static async Task EnsureColumnAsync(SqliteConnection connection, string table,
-        string column, string definition, CancellationToken cancellationToken)
+    private static async Task EnsureColumnAsync(
+        SqliteConnection connection,
+        SqliteTransaction? transaction,
+        string table,
+        string column,
+        string definition,
+        CancellationToken cancellationToken)
     {
         await using var check = connection.CreateCommand();
+        check.Transaction = transaction;
         check.CommandText = $"PRAGMA table_info({table})";
         await using var reader = await check.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
@@ -830,6 +1450,7 @@ public sealed class NativeStore : IAsyncDisposable
         }
         await reader.DisposeAsync().ConfigureAwait(false);
         await using var alter = connection.CreateCommand();
+        alter.Transaction = transaction;
         alter.CommandText = $"ALTER TABLE {table} ADD COLUMN {column} {definition}";
         await alter.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
@@ -847,10 +1468,58 @@ public sealed class NativeStore : IAsyncDisposable
     private static void AddParameter(SqliteCommand command, string name, object? value) =>
         command.Parameters.AddWithValue(name, value ?? string.Empty);
 
+    private sealed record NativeSchemaContract(
+        int UserVersion,
+        int SchemaVersion,
+        IReadOnlyDictionary<string, HashSet<string>> TableColumns);
+
+    private sealed class ReadinessLease(NativeStore store) : IDisposable
+    {
+        private NativeStore? _store = store;
+
+        public void Dispose() => Interlocked.Exchange(ref _store, null)?.ReleaseReadyLease();
+    }
+
     public ValueTask DisposeAsync()
     {
-        _writeGate.Dispose();
-        SqliteConnection.ClearAllPools();
-        return ValueTask.CompletedTask;
+        TaskCompletionSource completion;
+        lock (_lifecycleGate)
+        {
+            if (_disposeTask is not null)
+            {
+                return new ValueTask(_disposeTask);
+            }
+
+            _isDisposed = true;
+            _isInitialized = false;
+            SignalLifecycleChangedLocked();
+            completion = new TaskCompletionSource(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+            _disposeTask = completion.Task;
+        }
+
+        _ = CompleteDisposeAsync(completion);
+        return new ValueTask(completion.Task);
+    }
+
+    private async Task CompleteDisposeAsync(TaskCompletionSource completion)
+    {
+        try
+        {
+            await WaitForOperationsToDrainAsync().ConfigureAwait(false);
+            _initializerGate.Dispose();
+            _writeGate.Dispose();
+            SqliteConnection.ClearAllPools();
+            completion.TrySetResult();
+        }
+        catch (Exception exception)
+        {
+            completion.TrySetException(exception);
+        }
     }
 }
+
+/// <summary>
+/// 同一 SQLite 读事务快照下的一页记录与该场次未删除记录总数。
+/// </summary>
+public sealed record CheckinPage(IReadOnlyList<CheckinEntry> Items, int Total);

@@ -1,0 +1,289 @@
+<Grid x:Class="HamCheckin.Native.App.Views.Pages.CatalogPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+      xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+      xmlns:local="clr-namespace:HamCheckin.Native.Core;assembly=HamCheckin.Native.Core"
+      mc:Ignorable="d"
+      MinWidth="0" ClipToBounds="True"
+      DataContextChanged="Page_DataContextChanged"
+      d:DesignWidth="1120" d:DesignHeight="740">
+    <Grid.Resources>
+        <Style x:Key="CatalogSectionTitle" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="FontSize" Value="{StaticResource FontSizeBody}"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style x:Key="CatalogHint" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="FontSize" Value="{StaticResource FontSizeSmall}"/>
+            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style x:Key="CatalogStatus" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="FontSize" Value="{StaticResource FontSizeSmall}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style x:Key="CatalogTreeView" TargetType="{x:Type TreeView}">
+            <Setter Property="Background" Value="{DynamicResource FieldBackgroundBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="{StaticResource CompactPadding}"/>
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+        </Style>
+    </Grid.Resources>
+
+    <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="*"/>
+    </Grid.RowDefinitions>
+
+    <TextBlock Text="资料库" FontSize="{StaticResource FontSizeInput}" FontWeight="Bold" Margin="0,0,0,12"/>
+
+    <Grid Grid.Row="1" MinHeight="0">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="1.32*" MinWidth="0"/>
+            <ColumnDefinition Width="0.98*" MinWidth="0"/>
+        </Grid.ColumnDefinitions>
+
+        <Border Grid.Column="0" Style="{StaticResource CardBorder}" Padding="16" Margin="0,0,10,0">
+            <Grid MinWidth="0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <StackPanel MinWidth="0">
+                    <TextBlock Text="工信部电台型号库" Style="{StaticResource CatalogSectionTitle}"/>
+                    <TextBlock Text="{Binding CatalogSummary}" Style="{StaticResource CatalogHint}" Margin="0,3,0,0" AutomationProperties.AutomationId="catalog-summary"/>
+                </StackPanel>
+
+                <Border Grid.Row="1" Margin="0,10,0,0" Padding="{StaticResource StateBannerPadding}"
+                        Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                        BorderThickness="1" CornerRadius="{StaticResource ControlCornerRadius}">
+                    <StackPanel MinWidth="0">
+                        <TextBlock Text="{Binding MiitStatus}" Style="{StaticResource CatalogStatus}"
+                                   AutomationProperties.AutomationId="miit-status" AutomationProperties.LiveSetting="Polite"/>
+                        <ProgressBar IsIndeterminate="True" Margin="0,7,0,0">
+                            <ProgressBar.Style>
+                                <Style TargetType="{x:Type ProgressBar}" BasedOn="{StaticResource {x:Type ProgressBar}}">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsCatalogBusy}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ProgressBar.Style>
+                        </ProgressBar>
+                    </StackPanel>
+                </Border>
+
+                <WrapPanel Grid.Row="2" Margin="0,10,0,0">
+                    <Button Style="{StaticResource PrimaryButton}" Content="首次下载" Command="{Binding FirstMiitDownloadCommand}" IsEnabled="{Binding CanStartCatalog}" Margin="0,0,6,0"/>
+                    <Button Style="{StaticResource BaseButton}" Content="检查更新" Command="{Binding RefreshCatalogCommand}" IsEnabled="{Binding CanStartCatalog}" Margin="0,0,6,0"/>
+                    <Button Style="{StaticResource BaseButton}" Content="完整重下" Command="{Binding FullMiitDownloadCommand}" IsEnabled="{Binding CanStartCatalog}" Margin="0,0,6,0"/>
+                    <Button Style="{StaticResource BaseButton}" Content="继续" Command="{Binding ResumeMiitCommand}" IsEnabled="{Binding CanStartCatalog}" Margin="0,0,6,0"/>
+                    <Button Style="{StaticResource BaseButton}" Content="取消" Command="{Binding CancelMiitCommand}" IsEnabled="{Binding IsCatalogBusy}" AutomationProperties.Name="取消资料库同步"/>
+                </WrapPanel>
+
+                <Grid Grid.Row="3" Margin="0,10,0,8" MinWidth="0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" MinWidth="0"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBox Style="{StaticResource InputTextBox}" FontSize="{StaticResource FontSizeBody}"
+                             Text="{Binding CatalogQuery, UpdateSourceTrigger=PropertyChanged}"
+                             AutomationProperties.Name="搜索本地型号关键词"/>
+                    <Button Grid.Column="1" Style="{StaticResource PrimaryButton}" Content="搜索本地型号" Command="{Binding SearchCatalogCommand}" Margin="8,0,0,0"/>
+                </Grid>
+
+                <Grid Grid.Row="4" MinHeight="0">
+                    <DataGrid ItemsSource="{Binding CatalogResults}" AutoGenerateColumns="False" MinWidth="0"
+                              AutomationProperties.AutomationId="catalog-results" AutomationProperties.Name="本地型号搜索结果">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="标准名称" Binding="{Binding StandardName}" Width="1.45*"/>
+                            <DataGridTextColumn Header="官方型号" Binding="{Binding Model}" Width="1*"/>
+                            <DataGridTextColumn Header="类别" Binding="{Binding DeviceClass}" Width="1.1*"/>
+                            <DataGridTextColumn Header="申请单位" Binding="{Binding Applicant}" Width="1.5*"/>
+                            <DataGridTextColumn Header="来源" Binding="{Binding Source}" Width="100"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <Border HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"
+                            Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                            BorderThickness="1" CornerRadius="{StaticResource ControlCornerRadius}" Padding="{StaticResource StateBannerPadding}">
+                        <Border.Style>
+                            <Style TargetType="{x:Type Border}">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding CatalogResults.Count}" Value="0">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <TextBlock Text="没有匹配的本地型号；输入关键词后搜索本地资料库。" Style="{StaticResource CatalogHint}" MaxWidth="280" TextAlignment="Center"/>
+                    </Border>
+                </Grid>
+            </Grid>
+        </Border>
+
+        <Border Grid.Column="1" Style="{StaticResource CardBorder}" Padding="16">
+            <Grid MinWidth="0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <StackPanel MinWidth="0">
+                    <TextBlock Text="地点包" Style="{StaticResource CatalogSectionTitle}"/>
+                    <TextBlock Text="{Binding LocationStatus}" Style="{StaticResource CatalogHint}" Margin="0,3,0,0"
+                               AutomationProperties.AutomationId="qth-status" AutomationProperties.LiveSetting="Polite"/>
+                </StackPanel>
+
+                <StackPanel Grid.Row="1" Margin="0,10,0,8" MinWidth="0">
+                    <TextBlock Text="仅刷新本地地点包；远程源未配置时不会下载" Style="{StaticResource CatalogHint}"
+                               AutomationProperties.AutomationId="qth-source-hint"/>
+                    <WrapPanel Margin="0,8,0,0">
+                        <Button Style="{StaticResource BaseButton}" Content="刷新全省（仅本地）" Margin="0,0,6,0" Click="DownloadProvince_Click"/>
+                        <Button Style="{StaticResource BaseButton}" Content="重新扫描已安装（仅本地）" Click="UpdatePlaces_Click"/>
+                    </WrapPanel>
+                </StackPanel>
+
+                <TreeView Grid.Row="2" MinHeight="0" Style="{StaticResource CatalogTreeView}"
+                          ItemsSource="{Binding QthPackages}"
+                          AutomationProperties.Name="已安装地点包">
+                    <TreeView.Resources>
+                        <Style x:Key="CatalogTreeExpander" TargetType="{x:Type ToggleButton}">
+                            <Setter Property="Focusable" Value="False"/>
+                            <Setter Property="Width" Value="16"/>
+                            <Setter Property="Height" Value="16"/>
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="{x:Type ToggleButton}">
+                                        <Border Background="Transparent">
+                                            <Path x:Name="Chevron" Data="M 0,0 L 5,5 L 0,10"
+                                                  Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.5"
+                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsChecked" Value="True">
+                                                <Setter TargetName="Chevron" Property="Data" Value="M 0,0 L 10,0 L 5,5"/>
+                                            </Trigger>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Chevron" Property="Stroke" Value="{DynamicResource TextBrush}"/>
+                                            </Trigger>
+                                            <Trigger Property="IsEnabled" Value="False">
+                                                <Setter TargetName="Chevron" Property="Stroke" Value="{DynamicResource DisabledTextBrush}"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+
+                        <Style x:Key="CatalogTreeStatus" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource {x:Type TextBlock}}">
+                            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                            <Setter Property="FontWeight" Value="SemiBold"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType={x:Type TreeViewItem}}}" Value="True">
+                                    <Setter Property="Foreground" Value="{DynamicResource SelectionTextBrush}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+
+                        <Style x:Key="CatalogTreeDetail" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource {x:Type TextBlock}}">
+                            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+                            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType={x:Type TreeViewItem}}}" Value="True">
+                                    <Setter Property="Foreground" Value="{DynamicResource SelectionTextBrush}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+
+                        <Style TargetType="{x:Type TreeViewItem}">
+                            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                            <Setter Property="Background" Value="Transparent"/>
+                            <Setter Property="Padding" Value="{StaticResource CompactPadding}"/>
+                            <Setter Property="IsExpanded" Value="True"/>
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                            <Setter Property="VerticalContentAlignment" Value="Center"/>
+                            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="{x:Type TreeViewItem}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="16"/>
+                                                <ColumnDefinition Width="*" MinWidth="0"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
+                                            </Grid.RowDefinitions>
+                                            <ToggleButton x:Name="Expander" Grid.Row="0" Grid.Column="0"
+                                                          Style="{StaticResource CatalogTreeExpander}"
+                                                          IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}}"
+                                                          ClickMode="Press" VerticalAlignment="Center"/>
+                                            <!-- 焦点环用 SelectionTextBrush：HC 下 FocusBrush 与 SelectionBrush 同为系统 highlight，选中行会看不见。 -->
+                                            <Border x:Name="SelectionBorder" Grid.Row="0" Grid.Column="1"
+                                                    Background="Transparent" BorderBrush="Transparent" BorderThickness="1"
+                                                    CornerRadius="{StaticResource ControlCornerRadius}"
+                                                    Padding="{TemplateBinding Padding}" Margin="0,1">
+                                                <ContentPresenter x:Name="PART_Header" ContentSource="Header"
+                                                                  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                                            </Border>
+                                            <ItemsPresenter x:Name="ItemsHost" Grid.Row="1" Grid.Column="1" Margin="10,0,0,0"/>
+                                        </Grid>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsExpanded" Value="False">
+                                                <Setter TargetName="ItemsHost" Property="Visibility" Value="Collapsed"/>
+                                            </Trigger>
+                                            <Trigger Property="HasItems" Value="False">
+                                                <Setter TargetName="Expander" Property="Visibility" Value="Hidden"/>
+                                            </Trigger>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="SelectionBorder" Property="Background" Value="{DynamicResource ButtonHoverBrush}"/>
+                                            </Trigger>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter TargetName="SelectionBorder" Property="Background" Value="{DynamicResource SelectionBrush}"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource SelectionTextBrush}"/>
+                                            </Trigger>
+                                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                                <Setter TargetName="SelectionBorder" Property="BorderBrush" Value="{DynamicResource SelectionTextBrush}"/>
+                                                <Setter TargetName="SelectionBorder" Property="BorderThickness" Value="2"/>
+                                            </Trigger>
+                                            <Trigger Property="IsEnabled" Value="False">
+                                                <Setter Property="Foreground" Value="{DynamicResource DisabledTextBrush}"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+
+                        <HierarchicalDataTemplate DataType="{x:Type local:QthPackageNode}" ItemsSource="{Binding Children}">
+                            <Grid MinWidth="0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*" MinWidth="0"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" MaxWidth="240" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Grid.Column="1" Text="{Binding Status}" Style="{StaticResource CatalogTreeStatus}" Margin="8,0,0,0"/>
+                                <TextBlock Grid.Column="2" Text="{Binding Detail}" Style="{StaticResource CatalogTreeDetail}" Margin="10,0,0,0"/>
+                            </Grid>
+                        </HierarchicalDataTemplate>
+                    </TreeView.Resources>
+                </TreeView>
+            </Grid>
+        </Border>
+    </Grid>
+</Grid>

@@ -35,6 +35,8 @@ public sealed class LanPanelViewModel : ObservableObject, IAsyncDisposable
     private readonly Dictionary<string, LanPhoneRowViewModel> _phoneRows = new(StringComparer.Ordinal);
     private bool _isRunning;
     private bool _isBusy;
+    private bool _sessionDeletionReserved;
+    private int _approvalInFlightCount;
     private bool _hasError;
     private int _pendingCount;
     private string _url = string.Empty;
@@ -96,7 +98,7 @@ public sealed class LanPanelViewModel : ObservableObject, IAsyncDisposable
 
     public bool IsBusy
     {
-        get => _isBusy;
+        get => _isBusy || _sessionDeletionReserved;
         private set
         {
             if (SetProperty(ref _isBusy, value))
@@ -191,6 +193,32 @@ public sealed class LanPanelViewModel : ObservableObject, IAsyncDisposable
 
     public bool HasPending => PendingItems.Count > 0;
     public int PendingCount => PendingItems.Count;
+    public bool HasApprovalInFlight => _approvalInFlightCount > 0;
+
+    internal bool TryReserveSessionDeletion()
+    {
+        if (IsRunning || IsBusy || HasPending || HasApprovalInFlight)
+        {
+            return false;
+        }
+
+        _sessionDeletionReserved = true;
+        OnPropertyChanged(nameof(IsBusy));
+        NotifyActionAvailability();
+        return true;
+    }
+
+    internal void ReleaseSessionDeletion()
+    {
+        if (!_sessionDeletionReserved)
+        {
+            return;
+        }
+
+        _sessionDeletionReserved = false;
+        OnPropertyChanged(nameof(IsBusy));
+        NotifyActionAvailability();
+    }
 
     public string PhoneSummary
     {
@@ -315,7 +343,7 @@ public sealed class LanPanelViewModel : ObservableObject, IAsyncDisposable
     public async Task ApproveAsync(LanPendingRowViewModel item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        if (item.IsBusy)
+        if (item.IsBusy || IsBusy)
         {
             return;
         }
@@ -326,6 +354,12 @@ public sealed class LanPanelViewModel : ObservableObject, IAsyncDisposable
         }
 
         item.IsBusy = true;
+        var hadApprovalInFlight = HasApprovalInFlight;
+        _approvalInFlightCount++;
+        if (!hadApprovalInFlight)
+        {
+            OnPropertyChanged(nameof(HasApprovalInFlight));
+        }
         ErrorMessage = string.Empty;
         try
         {
@@ -376,6 +410,11 @@ public sealed class LanPanelViewModel : ObservableObject, IAsyncDisposable
         finally
         {
             item.IsBusy = false;
+            _approvalInFlightCount--;
+            if (!HasApprovalInFlight)
+            {
+                OnPropertyChanged(nameof(HasApprovalInFlight));
+            }
         }
     }
 

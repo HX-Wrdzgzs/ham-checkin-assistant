@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -8,7 +9,7 @@ namespace HamCheckin.Native.Core.Updates;
 
 public static class NativeVersion
 {
-    public const string Current = "1.0.20";
+    public static string Current => GetCurrent();
     public const string Repository = "HX-Wrdzgzs/ham-checkin-assistant";
     public const string SponsorUrl =
         "https://www.ifdian.net/a/wrdzgzs?utm_source=copylink&utm_medium=link";
@@ -20,6 +21,26 @@ public static class NativeVersion
         "https://raw.githubusercontent.com/HX-Wrdzgzs/ham-checkin-assistant/codex/ham-checkin-release/updates/latest.json";
     public const string UpdateAssetName = "HAM.exe";
     public const string ChecksumAssetName = "SHA256SUMS.txt";
+
+    private static string GetCurrent()
+    {
+        var appAssembly = AppDomain.CurrentDomain.GetAssemblies()
+            .FirstOrDefault(assembly => string.Equals(
+                assembly.GetName().Name,
+                "HAM点名助手",
+                StringComparison.Ordinal));
+        var versionAssembly = appAssembly ?? typeof(NativeVersion).Assembly;
+        var informationalVersion = versionAssembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        if (string.IsNullOrWhiteSpace(informationalVersion))
+        {
+            throw new InvalidOperationException(
+                $"程序集 {versionAssembly.GetName().Name} 缺少 InformationalVersion。");
+        }
+
+        var metadataIndex = informationalVersion.IndexOf('+', StringComparison.Ordinal);
+        return metadataIndex < 0 ? informationalVersion : informationalVersion[..metadataIndex];
+    }
 }
 
 public sealed record NativeReleaseInfo(
@@ -48,7 +69,11 @@ public sealed class NativeUpdateService
         @"(?<!\d)(\d+)\.(\d+)\.(\d+)(?!\d)", RegexOptions.Compiled);
     private readonly HttpClient _http;
 
-    public NativeUpdateService(HttpClient? httpClient = null)
+    public NativeUpdateService() : this(null)
+    {
+    }
+
+    public NativeUpdateService(HttpClient? httpClient)
     {
         _http = httpClient ?? new HttpClient
         {

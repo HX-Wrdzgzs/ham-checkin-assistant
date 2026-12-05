@@ -28,8 +28,8 @@ public partial class AboutWindow : Window, IDisposable
 
     public void SetPreviewState()
     {
-        StatusText.Text = $"云端版本：{NativeVersion.Current}（当前已是最新）";
-        ReleaseNotesText.Text = "1.0.20 本地候选版更新内容\n\n"
+        SetStatus($"云端版本：{NativeVersion.Current}（当前已是最新）", "StateBanner.Success");
+        ReleaseNotesText.Text = $"{NativeVersion.Current} 更新内容\n\n"
             + "· 修复工信部同步因请求缺少客户端标识而被网关返回 403 的问题\n"
             + "· 工信部 401/403 立即提示并保留旧资料库，不再更换分页大小反复重试\n"
             + "· 修复主窗口和快捷小窗在前部/中部修改时覆盖后缀的问题\n"
@@ -54,7 +54,7 @@ public partial class AboutWindow : Window, IDisposable
         _operationCancellation = operation;
         CheckButton.IsEnabled = false;
         DownloadButton.IsEnabled = false;
-        StatusText.Text = "正在读取 GitHub Release 信息…";
+        SetStatus("正在读取 GitHub Release 信息…");
         try
         {
             var release = await _updates.FetchLatestAsync(operation.Token);
@@ -65,7 +65,7 @@ public partial class AboutWindow : Window, IDisposable
             {
                 if (NativeUpdateService.IsNewer(NativeVersion.Current, release.Version))
                 {
-                    StatusText.Text = $"本地版本 {NativeVersion.Current} 高于云端公开版本 {release.TagName}，没有可用更新。";
+                    SetStatus($"本地版本 {NativeVersion.Current} 高于云端公开版本 {release.TagName}，没有可用更新。", "StateBanner.Warning");
                     ReleaseNotesText.Text = $"云端公开清单仍是旧版本 {release.TagName}。\n\n"
                         + $"本地版本：{NativeVersion.Current}\n"
                         + $"云端版本：{release.Version}\n\n"
@@ -73,24 +73,24 @@ public partial class AboutWindow : Window, IDisposable
                 }
                 else
                 {
-                    StatusText.Text = $"云端版本：{release.TagName}（当前已是最新）";
+                    SetStatus($"云端版本：{release.TagName}（当前已是最新）", "StateBanner.Success");
                     ReleaseNotesText.Text = FormatReleaseNotes(release.ReleaseNotes);
                 }
             }
             else
             {
-                StatusText.Text = $"发现新版本：{_availableRelease.TagName}，已通过下载地址和 SHA-256 合同检查。";
+                SetStatus($"发现新版本：{_availableRelease.TagName}，已通过下载地址和 SHA-256 合同检查。", "StateBanner.Success");
                 ReleaseNotesText.Text = FormatReleaseNotes(release.ReleaseNotes);
                 DownloadButton.IsEnabled = true;
             }
         }
         catch (OperationCanceledException)
         {
-            StatusText.Text = "版本检查已取消。";
+            SetStatus("版本检查已取消。");
         }
         catch (Exception exception)
         {
-            StatusText.Text = $"检查更新失败：{exception.Message}";
+            SetStatus($"检查更新失败：{exception.Message}", "StateBanner.Error");
             ReleaseNotesText.Text = "未修改本地数据，也没有下载或替换程序。\n\n可以稍后重试。";
         }
         finally
@@ -116,7 +116,7 @@ public partial class AboutWindow : Window, IDisposable
         DownloadButton.IsEnabled = false;
         DownloadProgress.Visibility = Visibility.Visible;
         DownloadProgress.Value = 0;
-        StatusText.Text = $"正在下载 {_availableRelease.TagName} 并校验 SHA-256…";
+        SetStatus($"正在下载 {_availableRelease.TagName} 并校验 SHA-256…");
         try
         {
             var artifact = await _updates.DownloadAsync(
@@ -124,18 +124,18 @@ public partial class AboutWindow : Window, IDisposable
                 new Progress<double>(value => DownloadProgress.Value = value),
                 operation.Token);
             var script = NativeUpdateInstaller.Schedule(artifact.Path);
-            StatusText.Text = "校验通过。程序将在关闭后替换并重新启动。";
+            SetStatus("校验通过。程序将在关闭后替换并重新启动。", "StateBanner.Success");
             ReleaseNotesText.Text = $"已下载 {artifact.Length:N0} bytes\nSHA-256：{artifact.Sha256}\n\n更新脚本已准备：{script}";
             await Task.Delay(450);
             Application.Current.Shutdown(0);
         }
         catch (OperationCanceledException)
         {
-            StatusText.Text = "下载已取消；当前程序未修改。";
+            SetStatus("下载已取消；当前程序未修改。", "StateBanner.Warning");
         }
         catch (Exception exception)
         {
-            StatusText.Text = $"下载或安装失败：{exception.Message}";
+            SetStatus($"下载或安装失败：{exception.Message}", "StateBanner.Error");
             DownloadButton.IsEnabled = true;
         }
         finally
@@ -159,7 +159,7 @@ public partial class AboutWindow : Window, IDisposable
         }
         catch (Exception exception)
         {
-            StatusText.Text = $"无法打开 Release 页面：{exception.Message}";
+            SetStatus($"无法打开 Release 页面：{exception.Message}", "StateBanner.Error");
         }
     }
 
@@ -171,7 +171,16 @@ public partial class AboutWindow : Window, IDisposable
         }
         catch (Exception exception)
         {
-            StatusText.Text = $"无法打开赞助页面：{exception.Message}";
+            SetStatus($"无法打开赞助页面：{exception.Message}", "StateBanner.Error");
+        }
+    }
+
+    private void SetStatus(string text, string bannerStyleKey = "StateBanner.Info")
+    {
+        StatusText.Text = text;
+        if (TryFindResource(bannerStyleKey) is Style style)
+        {
+            StatusBanner.Style = style;
         }
     }
 

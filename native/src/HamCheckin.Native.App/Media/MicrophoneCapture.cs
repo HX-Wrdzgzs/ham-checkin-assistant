@@ -62,7 +62,7 @@ internal static class WinMm
 
     [DllImport("winmm.dll", CharSet = CharSet.Unicode)]
     internal static extern uint waveInGetDevCaps(
-        uint deviceId,
+        nuint deviceId,
         out WaveInCaps capabilities,
         uint capabilitiesSize);
 
@@ -148,7 +148,7 @@ public sealed class MicrophoneCapture : IDisposable
         for (var index = 0; index < count; index++)
         {
             if (WinMm.waveInGetDevCaps(
-                    (uint)index,
+                    (nuint)index,
                     out var caps,
                     (uint)Marshal.SizeOf<WinMm.WaveInCaps>()) != 0)
             {
@@ -363,12 +363,12 @@ public sealed class MicrophoneCapture : IDisposable
         }
     }
 
-    private static float CalculatePeak(byte[] data)
+    internal static float CalculatePeak(byte[] data)
     {
         var peak = 0;
         for (var index = 0; index + 1 < data.Length; index += 2)
         {
-            var sample = Math.Abs(BitConverter.ToInt16(data, index));
+            var sample = Math.Abs((int)BitConverter.ToInt16(data, index));
             if (sample > peak)
             {
                 peak = sample;

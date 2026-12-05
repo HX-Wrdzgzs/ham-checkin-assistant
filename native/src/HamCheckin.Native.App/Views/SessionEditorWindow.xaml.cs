@@ -35,6 +35,7 @@ public partial class SessionEditorWindow : Window
             DateBox.IsReadOnly = true;
             NameBox.ToolTip = "已有场次的名称和日期不可变，避免破坏导出和审计引用。";
             DateBox.ToolTip = NameBox.ToolTip;
+            ReadOnlyBanner.Visibility = Visibility.Visible;
         }
         PreviewKeyDown += Window_PreviewKeyDown;
     }

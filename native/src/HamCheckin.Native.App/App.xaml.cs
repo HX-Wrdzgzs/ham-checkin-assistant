@@ -130,6 +130,8 @@ public partial class App : Application
         _ownsSingleInstance = true;
 
         _viewModel = new MainViewModel();
+        // 先加载持久化手势，窗口显示后的 SourceInitialized 才能注册已保存的全局键。
+        _viewModel.EnsureShortcutSettingsLoaded();
         var window = new MainWindow { DataContext = _viewModel };
         MainWindow = window;
         window.Show();

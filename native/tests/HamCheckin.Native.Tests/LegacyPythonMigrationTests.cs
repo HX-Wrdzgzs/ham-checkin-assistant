@@ -1,13 +1,606 @@
+using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Json;
 using HamCheckin.Native.Core.Storage;
 using Microsoft.Data.Sqlite;
+using Microsoft.Win32.SafeHandles;
 using Xunit;
 
 namespace HamCheckin.Native.Tests;
 
 public sealed class LegacyPythonMigrationTests
 {
+    [Fact]
+    public async Task PublicPreflightAndImportStayFailClosedForExplicitSource()
+    {
+        var root = CreateTestRoot();
+        var nativePath = Path.Combine(root, "data", "native.db");
+        var selectedPath = Path.Combine(root, "data", "selected.db");
+        var otherPath = Path.Combine(root, "data", "other.db");
+        var backupRoot = Path.Combine(root, "backup");
+        try
+        {
+            await CreateDatabaseAsync(selectedPath, "CREATE TABLE sessions(id INTEGER PRIMARY KEY); CREATE TABLE checkins(id INTEGER PRIMARY KEY);");
+            await CreateDatabaseAsync(otherPath, "CREATE TABLE fallback_sentinel(value TEXT); INSERT INTO fallback_sentinel VALUES('not selected');");
+            await using var store = new NativeStore(nativePath);
+            await store.InitializeAsync();
+            var nativeSessionsBefore = await ReadScalarAsync(nativePath, "SELECT COUNT(*) FROM sessions");
+            var selectedBefore = await ReadLegacySnapshotAsync(selectedPath);
+            var otherBefore = await ReadScalarAsync(otherPath, "SELECT value FROM fallback_sentinel");
+
+            var preflight = await LegacyPythonMigration.PreflightAsync(selectedPath, nativePath);
+            Assert.Equal(Path.GetFullPath(selectedPath), preflight.SelectedSourcePath);
+            Assert.False(preflight.CanImport);
+            Assert.Equal("BlockedUnsupportedPlatform", preflight.MigrationState);
+            Assert.Equal("NotChecked", preflight.SourcePresence);
+            AssertNotRead(preflight.SchemaRead);
+            AssertNotRead(preflight.MigrationVersionRead);
+            AssertNotRead(preflight.FingerprintRead);
+            AssertNotRead(preflight.HashRead);
+            AssertNotRead(preflight.RowCountRead);
+            Assert.Contains("allowlist 为空", preflight.BlockReason);
+            Assert.Empty(preflight.SnapshotSha256);
+            Assert.Empty(preflight.SchemaFingerprint);
+            Assert.Equal(0, preflight.UserVersion);
+            Assert.Equal(0, preflight.SessionCount);
+            Assert.Equal(0, preflight.CheckinCount);
+            Assert.Null(preflight.SourceIdentity);
+            Assert.Null(preflight.TargetIdentity);
+
+            var changedSelection = await LegacyPythonMigration.TryImportAsync(
+                otherPath, nativePath, preflight, backupRoot);
+            Assert.True(changedSelection.Blocked);
+            var rejected = await LegacyPythonMigration.TryImportAsync(
+                selectedPath, nativePath, preflight, backupRoot);
+            Assert.True(rejected.Blocked);
+            Assert.False(rejected.Imported);
+            Assert.False(Directory.Exists(backupRoot));
+            Assert.Equal(nativeSessionsBefore, await ReadScalarAsync(nativePath, "SELECT COUNT(*) FROM sessions"));
+            Assert.Equal(selectedBefore, await ReadLegacySnapshotAsync(selectedPath));
+            Assert.Equal(otherBefore, await ReadScalarAsync(otherPath, "SELECT value FROM fallback_sentinel"));
+        }
+        finally
+        {
+            DeleteTestRoot(root);
+        }
+    }
+
+    [Fact]
+    public async Task PreflightBlockedReceiptDoesNotDistinguishExistingOrMissingSource()
+    {
+        var root = CreateTestRoot();
+        var nativePath = Path.Combine(root, "data", "native.db");
+        var existingPath = Path.Combine(root, "data", "existing-legacy.db");
+        var missingPath = Path.Combine(root, "data", "missing-legacy.db");
+        var backupRoot = Path.Combine(root, "backup");
+        try
+        {
+            await CreateDatabaseAsync(existingPath, """
+                PRAGMA user_version = 1;
+                CREATE TABLE sessions(id INTEGER PRIMARY KEY, name TEXT, date TEXT);
+                CREATE TABLE checkins(id INTEGER PRIMARY KEY, session_id INTEGER);
+                INSERT INTO sessions VALUES(7, 'existing', '2026-11-29');
+                """);
+            await using var store = new NativeStore(nativePath);
+            await store.InitializeAsync();
+            var existingBytes = await File.ReadAllBytesAsync(existingPath);
+            var existingWriteTime = File.GetLastWriteTimeUtc(existingPath);
+            var nativeSessionsBefore = await ReadScalarAsync(nativePath, "SELECT COUNT(*) FROM sessions");
+
+            var existingReceipt = await LegacyPythonMigration.PreflightAsync(existingPath, nativePath);
+            var missingReceipt = await LegacyPythonMigration.PreflightAsync(missingPath, nativePath);
+
+            Assert.Equal(Path.GetFullPath(existingPath), existingReceipt.SelectedSourcePath);
+            Assert.Equal(Path.GetFullPath(missingPath), missingReceipt.SelectedSourcePath);
+            Assert.Equal(existingReceipt.NativeDatabasePath, missingReceipt.NativeDatabasePath);
+            Assert.Equal(existingReceipt.MigrationState, missingReceipt.MigrationState);
+            Assert.Equal(existingReceipt.SourcePresence, missingReceipt.SourcePresence);
+            Assert.Equal(existingReceipt.CanImport, missingReceipt.CanImport);
+            Assert.Equal(existingReceipt.BlockReason, missingReceipt.BlockReason);
+            Assert.Equal(existingReceipt.SchemaRead, missingReceipt.SchemaRead);
+            Assert.Equal(existingReceipt.MigrationVersionRead, missingReceipt.MigrationVersionRead);
+            Assert.Equal(existingReceipt.FingerprintRead, missingReceipt.FingerprintRead);
+            Assert.Equal(existingReceipt.HashRead, missingReceipt.HashRead);
+            Assert.Equal(existingReceipt.RowCountRead, missingReceipt.RowCountRead);
+            Assert.Equal(existingReceipt.SnapshotSha256, missingReceipt.SnapshotSha256);
+            Assert.Equal(existingReceipt.SchemaFingerprint, missingReceipt.SchemaFingerprint);
+            Assert.Equal(existingReceipt.UserVersion, missingReceipt.UserVersion);
+            Assert.Equal(existingReceipt.SessionCount, missingReceipt.SessionCount);
+            Assert.Equal(existingReceipt.CheckinCount, missingReceipt.CheckinCount);
+            Assert.Equal(existingReceipt.Conflicts, missingReceipt.Conflicts);
+            Assert.Equal(existingReceipt.SourceIdentity, missingReceipt.SourceIdentity);
+            Assert.Equal(existingReceipt.TargetIdentity, missingReceipt.TargetIdentity);
+
+            Assert.Equal(existingBytes, await File.ReadAllBytesAsync(existingPath));
+            Assert.Equal(existingWriteTime, File.GetLastWriteTimeUtc(existingPath));
+            Assert.False(Directory.Exists(backupRoot));
+            Assert.Equal(nativeSessionsBefore, await ReadScalarAsync(nativePath, "SELECT COUNT(*) FROM sessions"));
+        }
+        finally
+        {
+            DeleteTestRoot(root);
+        }
+    }
+
+    [Fact]
+    public async Task PreflightEmptySelectionDoesNotFallBackToDefaultLegacySource()
+    {
+        var root = CreateTestRoot();
+        var nativePath = Path.Combine(root, "data", "native.db");
+        var backupRoot = Path.Combine(root, "backup");
+        try
+        {
+            await using var store = new NativeStore(nativePath);
+            await store.InitializeAsync();
+            var nativeSessionsBefore = await ReadScalarAsync(nativePath, "SELECT COUNT(*) FROM sessions");
+
+            var receipt = await LegacyPythonMigration.PreflightAsync("", nativePath);
+
+            Assert.Equal("", receipt.SelectedSourcePath);
+            Assert.False(receipt.CanImport);
+            Assert.Equal("BlockedUnsupportedPlatform", receipt.MigrationState);
+            Assert.Equal("NotChecked", receipt.SourcePresence);
+            AssertNotRead(receipt.SchemaRead);
+            AssertNotRead(receipt.MigrationVersionRead);
+            AssertNotRead(receipt.FingerprintRead);
+            AssertNotRead(receipt.HashRead);
+            AssertNotRead(receipt.RowCountRead);
+            Assert.Contains("未选择显式旧源路径", receipt.BlockReason);
+
+            var result = await LegacyPythonMigration.TryImportAsync("", nativePath, receipt, backupRoot);
+
+            Assert.True(result.Blocked);
+            Assert.False(result.Imported);
+            Assert.Contains("未选择显式旧源路径", result.Message);
+            Assert.False(Directory.Exists(backupRoot));
+            Assert.Equal(nativeSessionsBefore, await ReadScalarAsync(nativePath, "SELECT COUNT(*) FROM sessions"));
+        }
+        finally
+        {
+            DeleteTestRoot(root);
+        }
+    }
+
+    [Fact]
+    public async Task SourceWriterBarrierFailurePrecedesBackupAndMigrationTransaction()
+    {
+        var root = CreateTestRoot();
+        var nativePath = Path.Combine(root, "data", "native.db");
+        var legacyPath = Path.Combine(root, "data", "legacy.db");
+        var backupRoot = Path.Combine(root, "backup");
+        try
+        {
+            await CreateDatabaseAsync(legacyPath, "PRAGMA user_version=1; CREATE TABLE sessions(id INTEGER PRIMARY KEY,name TEXT,date TEXT); CREATE TABLE checkins(id INTEGER PRIMARY KEY,session_id INTEGER); INSERT INTO sessions VALUES(1,'synthetic','2026-11-29');");
+            await using var store = new NativeStore(nativePath);
+            await store.InitializeAsync();
+            var sourceBefore = await ReadLegacySnapshotAsync(legacyPath);
+            var nativeSessionsBefore = await ReadScalarAsync(nativePath, "SELECT COUNT(*) FROM sessions");
+            var probe = new LegacyMigrationExecutionProbe();
+            await using var writer = new FileStream(
+                legacyPath, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete);
+
+            await Assert.ThrowsAnyAsync<IOException>(async () =>
+                await LegacyPythonMigration.TryImportSyntheticAsync(
+                    nativePath, legacyPath, backupRoot, probe: probe));
+
+            Assert.Equal(0, probe.BeginTransactionCount);
+            Assert.Equal(0, probe.RollbackCount);
+            Assert.Equal(0, probe.CommitCount);
+            Assert.Equal(0, probe.BackupCreateNewCount);
+            Assert.False(Directory.Exists(backupRoot));
+            Assert.Equal(nativeSessionsBefore, await ReadScalarAsync(nativePath, "SELECT COUNT(*) FROM sessions"));
+            Assert.Equal(sourceBefore, await ReadLegacySnapshotAsync(legacyPath));
+        }
+        finally
+        {
+            DeleteTestRoot(root);
+        }
+    }
+    [Fact]
+    public async Task BackupRootReparsePointOutsideSyntheticRootIsRejected()
+    {
+        var root = CreateTestRoot();
+        var outsideRoot = CreateTestRoot();
+        var nativePath = Path.Combine(root, "data", "native.db");
+        var legacyPath = Path.Combine(root, "data", "legacy.db");
+        var backupRoot = Path.Combine(root, "backup");
+        var outsideSentinel = Path.Combine(outsideRoot, "outside-sentinel.txt");
+        try
+        {
+            await CreateDatabaseAsync(legacyPath, """
+                PRAGMA user_version = 1;
+                CREATE TABLE sessions(id INTEGER PRIMARY KEY, name TEXT, date TEXT);
+                CREATE TABLE checkins(id INTEGER PRIMARY KEY, session_id INTEGER);
+                INSERT INTO sessions VALUES(1, 'junction', '2026-11-29');
+                """);
+            await using var nativeStore = new NativeStore(nativePath);
+            await nativeStore.InitializeAsync();
+            var sourceBefore = await ReadLegacySnapshotAsync(legacyPath);
+            var sessionsBefore = await ReadScalarAsync(nativePath, "SELECT COUNT(*) FROM sessions");
+            await File.WriteAllTextAsync(outsideSentinel, "outside sentinel");
+            CreateJunction(backupRoot, outsideRoot);
+
+            // 该用例在路径式 EnsureNoReparsePath 早速守卫处拒绝，尚未进入句柄锚定；
+            // 句柄级 no-follow/follow 身份比对由 AnchoredDirectoryLookupRejectsJunctionIdentityMismatch 直接覆盖。
+            await Assert.ThrowsAsync<NotSupportedException>(async () =>
+                await LegacyPythonMigration.TryImportSyntheticAsync(nativePath, legacyPath, backupRoot));
+
+            Assert.Equal("outside sentinel", await File.ReadAllTextAsync(outsideSentinel));
+            Assert.Equal(sourceBefore, await ReadLegacySnapshotAsync(legacyPath));
+            Assert.Equal(sessionsBefore, await ReadScalarAsync(nativePath, "SELECT COUNT(*) FROM sessions"));
+            Assert.Single(Directory.EnumerateFileSystemEntries(outsideRoot));
+        }
+        finally
+        {
+            DeleteJunction(backupRoot);
+            DeleteTestRoot(root);
+            DeleteTestRoot(outsideRoot);
+        }
+    }
+
+    [Fact]
+    public void AnchoredDirectoryLookupRejectsJunctionIdentityMismatch()
+    {
+        var root = CreateTestRoot();
+        var outsideRoot = CreateTestRoot();
+        var junctionPath = Path.Combine(root, "junction");
+        var outsideSentinel = Path.Combine(outsideRoot, "outside-sentinel.txt");
+        try
+        {
+            File.WriteAllText(outsideSentinel, "outside sentinel");
+            CreateJunction(junctionPath, outsideRoot);
+
+            var exception = Assert.Throws<IOException>(() =>
+                WindowsAnchoredFileSystem.OpenDirectoryAnchored(junctionPath));
+
+            Assert.Contains("reparse point", exception.Message);
+            Assert.Equal("outside sentinel", File.ReadAllText(outsideSentinel));
+            Assert.Single(Directory.EnumerateFileSystemEntries(outsideRoot));
+        }
+        finally
+        {
+            DeleteJunction(junctionPath);
+            DeleteTestRoot(root);
+            DeleteTestRoot(outsideRoot);
+        }
+    }
+
+    [Fact]
+    public async Task ConcurrentBackupRootReplacementStaysInsideAnchoredDirectory()
+    {
+        var root = CreateTestRoot();
+        var outsideRoot = CreateTestRoot();
+        var nativePath = Path.Combine(root, "data", "native.db");
+        var legacyPath = Path.Combine(root, "data", "legacy.db");
+        var backupRoot = Path.Combine(root, "backup");
+        var pinnedRoot = Path.Combine(root, "pinned");
+        var outsideSentinel = Path.Combine(outsideRoot, "outside-sentinel.txt");
+        try
+        {
+            await CreateDatabaseAsync(legacyPath, """
+                PRAGMA user_version = 1;
+                CREATE TABLE sessions(id INTEGER PRIMARY KEY, name TEXT, date TEXT);
+                CREATE TABLE checkins(id INTEGER PRIMARY KEY, session_id INTEGER);
+                INSERT INTO sessions VALUES(1, 'anchored', '2026-11-29');
+                """);
+            await using var nativeStore = new NativeStore(nativePath);
+            await nativeStore.InitializeAsync();
+            await File.WriteAllTextAsync(outsideSentinel, "outside sentinel");
+            var probe = new LegacyMigrationExecutionProbe
+            {
+                BackupDirectoryAnchored = _ =>
+                {
+                    Directory.Move(backupRoot, pinnedRoot);
+                    CreateJunction(backupRoot, outsideRoot);
+                }
+            };
+
+            var result = await LegacyPythonMigration.TryImportSyntheticAsync(
+                nativePath, legacyPath, backupRoot, probe: probe);
+
+            Assert.True(result.Imported);
+            Assert.Equal("outside sentinel", await File.ReadAllTextAsync(outsideSentinel));
+            Assert.Single(Directory.EnumerateFileSystemEntries(outsideRoot));
+            var pinnedBackups = Directory.GetFiles(pinnedRoot);
+            Assert.Single(pinnedBackups);
+            Assert.True(File.Exists(result.BackupPath));
+            Assert.True(
+                Path.GetFullPath(result.BackupPath).StartsWith(
+                    Path.GetFullPath(pinnedRoot), StringComparison.OrdinalIgnoreCase),
+                result.BackupPath);
+        }
+        finally
+        {
+            DeleteJunction(backupRoot);
+            DeleteTestRoot(root);
+            DeleteTestRoot(outsideRoot);
+        }
+    }
+
+    [Fact]
+    public async Task ConcurrentBackupTargetReplacementDeletesOnlyTheCreatedFile()
+    {
+        var root = CreateTestRoot();
+        var nativePath = Path.Combine(root, "data", "native.db");
+        var legacyPath = Path.Combine(root, "data", "legacy.db");
+        var backupRoot = Path.Combine(root, "backup");
+        const string sentinel = "replacement sentinel";
+        string? sentinelPath = null;
+        string? renamedPath = null;
+        try
+        {
+            await CreateDatabaseAsync(legacyPath, """
+                PRAGMA user_version = 1;
+                CREATE TABLE sessions(id INTEGER PRIMARY KEY, name TEXT, date TEXT);
+                CREATE TABLE checkins(id INTEGER PRIMARY KEY, session_id INTEGER);
+                INSERT INTO sessions VALUES(1, 'target race', '2026-11-29');
+                """);
+            await using var nativeStore = new NativeStore(nativePath);
+            await nativeStore.InitializeAsync();
+            var sessionsBefore = await ReadScalarAsync(nativePath, "SELECT COUNT(*) FROM sessions");
+            var probe = new LegacyMigrationExecutionProbe
+            {
+                BackupFileCreated = (handle, path) =>
+                {
+                    sentinelPath = path;
+                    renamedPath = Path.Combine(Path.GetDirectoryName(path)!, "renamed-capture.db");
+                    RenameByHandle(handle, renamedPath);
+                    File.WriteAllText(path, sentinel);
+                    throw new IOException("injected target replacement failure");
+                }
+            };
+
+            var exception = await Assert.ThrowsAsync<IOException>(async () =>
+                await LegacyPythonMigration.TryImportSyntheticAsync(
+                    nativePath, legacyPath, backupRoot, probe: probe));
+
+            Assert.Contains("injected target replacement failure", exception.Message);
+            Assert.NotNull(sentinelPath);
+            Assert.NotNull(renamedPath);
+            Assert.Equal(sentinel, await File.ReadAllTextAsync(sentinelPath));
+            Assert.False(File.Exists(renamedPath));
+            var onlyBackupFile = Assert.Single(Directory.GetFiles(backupRoot));
+            Assert.Equal(Path.GetFullPath(sentinelPath), Path.GetFullPath(onlyBackupFile));
+            Assert.Equal(sessionsBefore, await ReadScalarAsync(nativePath, "SELECT COUNT(*) FROM sessions"));
+            Assert.Equal(1, probe.RollbackCount);
+            Assert.Equal(0, probe.CommitCount);
+        }
+        finally
+        {
+            DeleteTestRoot(root);
+        }
+    }
+
+    [Fact]
+    public async Task CancellationAfterBackupCreationDeletesCreatedFileByHandle()
+    {
+        var root = CreateTestRoot();
+        var nativePath = Path.Combine(root, "data", "native.db");
+        var legacyPath = Path.Combine(root, "data", "legacy.db");
+        var backupRoot = Path.Combine(root, "backup");
+        using var cancellation = new CancellationTokenSource();
+        try
+        {
+            await CreateDatabaseAsync(legacyPath, """
+                PRAGMA user_version = 1;
+                CREATE TABLE sessions(id INTEGER PRIMARY KEY, name TEXT, date TEXT);
+                CREATE TABLE checkins(id INTEGER PRIMARY KEY, session_id INTEGER);
+                INSERT INTO sessions VALUES(1, 'cancelled backup', '2026-11-29');
+                """);
+            await using var nativeStore = new NativeStore(nativePath);
+            await nativeStore.InitializeAsync();
+            var sessionsBefore = await ReadScalarAsync(nativePath, "SELECT COUNT(*) FROM sessions");
+            var probe = new LegacyMigrationExecutionProbe
+            {
+                BackupFileCreated = (_, _) => cancellation.Cancel()
+            };
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+                await LegacyPythonMigration.TryImportSyntheticAsync(
+                    nativePath, legacyPath, backupRoot, cancellation.Token, probe));
+
+            Assert.Empty(Directory.GetFiles(backupRoot));
+            Assert.Equal(sessionsBefore, await ReadScalarAsync(nativePath, "SELECT COUNT(*) FROM sessions"));
+            Assert.Equal(1, probe.RollbackCount);
+            Assert.Equal(0, probe.CommitCount);
+            Assert.Equal(1, probe.BackupCreateNewCount);
+        }
+        finally
+        {
+            DeleteTestRoot(root);
+        }
+    }
+
+    [Fact]
+    public async Task AnchoredBackupRootMovedOutsideSyntheticRootFailsClosedAndRemovesPartial()
+    {
+        var root = CreateTestRoot();
+        var outsideRoot = CreateTestRoot();
+        var movedRoot = CreateTestRoot();
+        var nativePath = Path.Combine(root, "data", "native.db");
+        var legacyPath = Path.Combine(root, "data", "legacy.db");
+        var backupRoot = Path.Combine(root, "backup");
+        var movedBackup = Path.Combine(movedRoot, "moved-backup");
+        var outsideSentinel = Path.Combine(outsideRoot, "outside-sentinel.txt");
+        try
+        {
+            await CreateDatabaseAsync(legacyPath, """
+                PRAGMA user_version = 1;
+                CREATE TABLE sessions(id INTEGER PRIMARY KEY, name TEXT, date TEXT);
+                CREATE TABLE checkins(id INTEGER PRIMARY KEY, session_id INTEGER);
+                INSERT INTO sessions VALUES(1, 'moved root', '2026-11-29');
+                """);
+            await using var nativeStore = new NativeStore(nativePath);
+            await nativeStore.InitializeAsync();
+            var sourceBefore = await ReadLegacySnapshotAsync(legacyPath);
+            var sessionsBefore = await ReadScalarAsync(nativePath, "SELECT COUNT(*) FROM sessions");
+            await File.WriteAllTextAsync(outsideSentinel, "outside sentinel");
+            var probe = new LegacyMigrationExecutionProbe
+            {
+                BackupDirectoryAnchored = _ =>
+                {
+                    Directory.Move(backupRoot, movedBackup);
+                    CreateJunction(backupRoot, outsideRoot);
+                }
+            };
+
+            var exception = await Assert.ThrowsAsync<IOException>(async () =>
+                await LegacyPythonMigration.TryImportSyntheticAsync(
+                    nativePath, legacyPath, backupRoot, probe: probe));
+
+            Assert.Contains("最终路径", exception.Message);
+            Assert.Equal("outside sentinel", await File.ReadAllTextAsync(outsideSentinel));
+            Assert.Single(Directory.EnumerateFileSystemEntries(outsideRoot));
+            Assert.Empty(Directory.EnumerateFileSystemEntries(movedBackup));
+            Assert.Equal(sourceBefore, await ReadLegacySnapshotAsync(legacyPath));
+            Assert.Equal(sessionsBefore, await ReadScalarAsync(nativePath, "SELECT COUNT(*) FROM sessions"));
+        }
+        finally
+        {
+            DeleteJunction(backupRoot);
+            DeleteTestRoot(root);
+            DeleteTestRoot(outsideRoot);
+            DeleteTestRoot(movedRoot);
+        }
+    }
+
+    [Fact]
+    public async Task BackupCreateNewCollisionPreservesExistingSentinel()
+    {
+        var root = CreateTestRoot();
+        var nativePath = Path.Combine(root, "data", "native.db");
+        var legacyPath = Path.Combine(root, "data", "legacy.db");
+        var backupRoot = Path.Combine(root, "backup");
+        var collisionPath = Path.Combine(backupRoot, "existing-sentinel.db");
+        try
+        {
+            await CreateDatabaseAsync(legacyPath, """
+                PRAGMA user_version = 1;
+                CREATE TABLE sessions(id INTEGER PRIMARY KEY, name TEXT, date TEXT);
+                CREATE TABLE checkins(id INTEGER PRIMARY KEY, session_id INTEGER);
+                INSERT INTO sessions VALUES(1, 'collision', '2026-11-29');
+                """);
+            await using var nativeStore = new NativeStore(nativePath);
+            await nativeStore.InitializeAsync();
+            Directory.CreateDirectory(backupRoot);
+            await File.WriteAllTextAsync(collisionPath, "preserve this sentinel");
+            var probe = new LegacyMigrationExecutionProbe { BackupTargetOverride = collisionPath };
+
+            await Assert.ThrowsAnyAsync<IOException>(async () =>
+                await LegacyPythonMigration.TryImportSyntheticAsync(
+                    nativePath, legacyPath, backupRoot, probe: probe));
+
+            Assert.Equal("preserve this sentinel", await File.ReadAllTextAsync(collisionPath));
+            Assert.Equal(1, probe.RollbackCount);
+            Assert.Equal(0, probe.CommitCount);
+            Assert.Equal("0", await ReadScalarAsync(nativePath, "SELECT COUNT(*) FROM sessions"));
+        }
+        finally
+        {
+            DeleteTestRoot(root);
+        }
+    }
+
+    [Fact]
+    public async Task RollbackFailurePreservesOriginalMigrationFailure()
+    {
+        var root = CreateTestRoot();
+        var nativePath = Path.Combine(root, "data", "native.db");
+        var legacyPath = Path.Combine(root, "data", "legacy.db");
+        var backupRoot = Path.Combine(root, "backup");
+        try
+        {
+            await CreateDatabaseAsync(legacyPath, """
+                PRAGMA user_version = 1;
+                CREATE TABLE sessions(id INTEGER PRIMARY KEY, name TEXT, date TEXT);
+                CREATE TABLE checkins(
+                    id INTEGER PRIMARY KEY, session_id INTEGER, sequence_no INTEGER,
+                    callsign TEXT, raw_input TEXT, is_deleted INTEGER);
+                INSERT INTO sessions VALUES(1, 'rollback failure', '2026-11-29');
+                INSERT INTO checkins VALUES(1, 1, 1, 'BA4ROLLBACK', 'trigger failure', 0);
+                """);
+            await using var nativeStore = new NativeStore(nativePath);
+            await nativeStore.InitializeAsync();
+            await using (var connection = await OpenConnectionAsync(nativePath, SqliteOpenMode.ReadWrite))
+            await using (var command = connection.CreateCommand())
+            {
+                command.CommandText = """
+                    CREATE TRIGGER reject_legacy_checkin BEFORE INSERT ON checkins
+                    WHEN NEW.submission_id LIKE 'legacy-python:%'
+                    BEGIN SELECT RAISE(ABORT, 'injected migration failure'); END;
+                    """;
+                await command.ExecuteNonQueryAsync();
+            }
+
+            var rollbackFailure = new IOException("injected rollback failure");
+            var probe = new LegacyMigrationExecutionProbe { RollbackFailure = rollbackFailure };
+            var failure = await Assert.ThrowsAsync<AggregateException>(async () =>
+                await LegacyPythonMigration.TryImportSyntheticAsync(
+                    nativePath, legacyPath, backupRoot, probe: probe));
+
+            Assert.Contains(failure.InnerExceptions, exception => exception is SqliteException);
+            Assert.Contains(failure.InnerExceptions, exception => ReferenceEquals(exception, rollbackFailure));
+            Assert.Equal(0, probe.RollbackCount);
+            Assert.Equal(0, probe.CommitCount);
+        }
+        finally
+        {
+            DeleteTestRoot(root);
+        }
+    }
+
+    [Fact]
+    public async Task SnapshotCleanupFailureWarnsWithoutChangingCommittedResult()
+    {
+        var root = CreateTestRoot();
+        var nativePath = Path.Combine(root, "data", "native.db");
+        var legacyPath = Path.Combine(root, "data", "legacy.db");
+        var backupRoot = Path.Combine(root, "backup");
+        FileStream? cleanupBlocker = null;
+        string? snapshotDirectory = null;
+        using var traceOutput = new StringWriter();
+        using var traceListener = new TextWriterTraceListener(traceOutput);
+        Trace.Listeners.Add(traceListener);
+        try
+        {
+            await CreateDatabaseAsync(legacyPath, """
+                PRAGMA user_version = 1;
+                CREATE TABLE sessions(id INTEGER PRIMARY KEY, name TEXT, date TEXT);
+                CREATE TABLE checkins(id INTEGER PRIMARY KEY, session_id INTEGER);
+                INSERT INTO sessions VALUES(1, 'committed', '2026-11-29');
+                """);
+            await using var nativeStore = new NativeStore(nativePath);
+            await nativeStore.InitializeAsync();
+            var probe = new LegacyMigrationExecutionProbe
+            {
+                SnapshotCaptured = snapshotPath =>
+                {
+                    snapshotDirectory = Path.GetDirectoryName(snapshotPath);
+                    var blockerPath = Path.Combine(snapshotDirectory!, "cleanup-blocker");
+                    cleanupBlocker = new FileStream(
+                        blockerPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read);
+                }
+            };
+
+            var result = await LegacyPythonMigration.TryImportSyntheticAsync(
+                nativePath, legacyPath, backupRoot, probe: probe);
+            Trace.Flush();
+
+            Assert.True(result.Imported);
+            Assert.Equal(1, probe.CommitCount);
+            Assert.Contains("旧库迁移快照目录清理失败", traceOutput.ToString());
+            Assert.True(Directory.Exists(snapshotDirectory));
+        }
+        finally
+        {
+            Trace.Listeners.Remove(traceListener);
+            cleanupBlocker?.Dispose();
+            DeleteTestRoot(root);
+        }
+    }
+
     [Fact]
     public async Task ImportsEveryAvailableFieldAndPreservesReadableLegacyCopyAndBackup()
     {
@@ -46,12 +639,18 @@ public sealed class LegacyPythonMigrationTests
             Assert.Equal("0", await ReadScalarAsync(nativePath,
                 "SELECT COUNT(*) FROM native_meta WHERE key = 'legacy_python_import'"));
 
-            var result = await LegacyPythonMigration.TryImportAsync(nativePath, legacyPath, backupRoot);
+            var probe = new LegacyMigrationExecutionProbe();
+            var result = await LegacyPythonMigration.TryImportSyntheticAsync(
+                nativePath, legacyPath, backupRoot, probe: probe);
 
             Assert.True(result.Imported);
             Assert.Equal(1, result.ImportedSessions);
             Assert.Equal(1, result.ImportedCheckins);
             Assert.Equal(0, result.SkippedCheckins);
+            Assert.Equal(1, probe.BeginTransactionCount);
+            Assert.Equal(0, probe.RollbackCount);
+            Assert.Equal(1, probe.CommitCount);
+            Assert.Equal(1, probe.BackupCreateNewCount);
             Assert.True(File.Exists(result.BackupPath));
             Assert.True(File.Exists(legacyPath));
 
@@ -119,8 +718,8 @@ public sealed class LegacyPythonMigrationTests
     [Theory]
     [InlineData("")]
     [InlineData("{")]
-    [InlineData(null)]
-    public async Task ExistingInvalidSessionMappingFailsClosed(string? mappingValue)
+    [InlineData("null")]
+    public async Task ExistingInvalidSessionMappingFailsClosed(string mappingValue)
     {
         var root = CreateTestRoot();
         var nativePath = Path.Combine(root, "data", "ham_checkin_native.db");
@@ -137,13 +736,10 @@ public sealed class LegacyPythonMigrationTests
                 INSERT INTO sessions VALUES(1, '映射拒绝场次', '2026-11-15');
                 INSERT INTO checkins VALUES(10, 1, 1, 'BA4TEST', 'fixture', 0);
                 """);
-            await CreateDatabaseAsync(nativePath, """
-                CREATE TABLE native_meta(key TEXT PRIMARY KEY, value TEXT);
-                """);
             await using var nativeStore = new NativeStore(nativePath);
             await nativeStore.InitializeAsync();
 
-            var first = await LegacyPythonMigration.TryImportAsync(nativePath, legacyPath, backupRoot);
+            var first = await LegacyPythonMigration.TryImportSyntheticAsync(nativePath, legacyPath, backupRoot);
             Assert.True(first.Imported, first.Message);
 
             await using (var connection = await OpenConnectionAsync(nativePath, SqliteOpenMode.ReadWrite))
@@ -154,12 +750,12 @@ public sealed class LegacyPythonMigrationTests
                     UPDATE native_meta SET value = $value
                     WHERE key LIKE 'legacy_python_session_map:%';
                     """;
-                command.Parameters.AddWithValue("$value", (object?)mappingValue ?? DBNull.Value);
+                command.Parameters.AddWithValue("$value", mappingValue);
                 await command.ExecuteNonQueryAsync();
             }
 
             await Assert.ThrowsAsync<InvalidDataException>(async () =>
-                await LegacyPythonMigration.TryImportAsync(nativePath, legacyPath, backupRoot));
+                await LegacyPythonMigration.TryImportSyntheticAsync(nativePath, legacyPath, backupRoot));
 
             Assert.Equal("1", await ReadScalarAsync(nativePath, "SELECT COUNT(*) FROM sessions"));
             Assert.Equal("1", await ReadScalarAsync(nativePath, "SELECT COUNT(*) FROM checkins"));
@@ -173,6 +769,7 @@ public sealed class LegacyPythonMigrationTests
             DeleteTestRoot(root);
         }
     }
+
 
     [Fact]
     public async Task AppliesDefaultsForNullAndMissingLegacyColumnsAndIds()
@@ -199,7 +796,7 @@ public sealed class LegacyPythonMigrationTests
             await nativeStore.InitializeAsync();
             var earliest = DateTimeOffset.UtcNow.AddMinutes(-1);
 
-            var result = await LegacyPythonMigration.TryImportAsync(nativePath, legacyPath, backupRoot);
+            var result = await LegacyPythonMigration.TryImportSyntheticAsync(nativePath, legacyPath, backupRoot);
 
             var latest = DateTimeOffset.UtcNow.AddMinutes(1);
             Assert.True(result.Imported);
@@ -244,6 +841,7 @@ public sealed class LegacyPythonMigrationTests
         }
     }
 
+
     [Fact]
     public async Task ImportsNewSessionSkipsIneligibleRowsRepairsSequencesAndDoesNotRepeat()
     {
@@ -276,7 +874,7 @@ public sealed class LegacyPythonMigrationTests
             await InsertNativeCheckinAsync(nativePath, existingSession.Id,
                 "legacy-python:404", 55, isDeleted: true);
 
-            var first = await LegacyPythonMigration.TryImportAsync(nativePath, legacyPath, backupRoot);
+            var first = await LegacyPythonMigration.TryImportSyntheticAsync(nativePath, legacyPath, backupRoot);
 
             Assert.True(first.Imported);
             Assert.Equal(1, first.ImportedSessions);
@@ -303,7 +901,7 @@ public sealed class LegacyPythonMigrationTests
                 Assert.Equal(3, marker.RootElement.GetProperty("skipped").GetInt32());
             }
 
-            var second = await LegacyPythonMigration.TryImportAsync(nativePath, legacyPath, backupRoot);
+            var second = await LegacyPythonMigration.TryImportSyntheticAsync(nativePath, legacyPath, backupRoot);
             Assert.False(second.Imported);
             Assert.Contains("已经完成过迁移", second.Message);
             Assert.Equal(2, (await nativeStore.LoadRecentAsync(importedSession.Id, 20)).Count);
@@ -346,7 +944,7 @@ public sealed class LegacyPythonMigrationTests
                 await markerCommand.ExecuteNonQueryAsync();
             }
 
-            var first = await LegacyPythonMigration.TryImportAsync(nativePath, legacyPath, backupRoot);
+            var first = await LegacyPythonMigration.TryImportSyntheticAsync(nativePath, legacyPath, backupRoot);
 
             Assert.False(first.Imported);
             Assert.Equal(0, first.ImportedSessions);
@@ -360,7 +958,7 @@ public sealed class LegacyPythonMigrationTests
             Assert.Equal("0", await ReadScalarAsync(nativePath,
                 "SELECT COUNT(*) FROM native_meta WHERE key LIKE 'legacy_python_session_map:%'"));
 
-            var second = await LegacyPythonMigration.TryImportAsync(nativePath, legacyPath, backupRoot);
+            var second = await LegacyPythonMigration.TryImportSyntheticAsync(nativePath, legacyPath, backupRoot);
             Assert.False(second.Imported);
             Assert.Contains("已经完成过迁移", second.Message);
             Assert.Contains("不可追溯", second.Message);
@@ -369,7 +967,7 @@ public sealed class LegacyPythonMigrationTests
             Assert.Single(await nativeStore.LoadRecentAsync(existingSession.Id, 20));
             Assert.Single(await nativeStore.ListSessionsAsync());
             File.Delete(legacyPath);
-            var withoutSource = await LegacyPythonMigration.TryImportAsync(nativePath, legacyPath, backupRoot);
+            var withoutSource = await LegacyPythonMigration.TryImportSyntheticAsync(nativePath, legacyPath, backupRoot);
             Assert.False(withoutSource.Imported);
             Assert.Contains("不可追溯", withoutSource.Message);
         }
@@ -410,7 +1008,7 @@ public sealed class LegacyPythonMigrationTests
                 await command.ExecuteNonQueryAsync();
             }
 
-            var result = await LegacyPythonMigration.TryImportAsync(nativePath, legacyPath, backupRoot);
+            var result = await LegacyPythonMigration.TryImportSyntheticAsync(nativePath, legacyPath, backupRoot);
 
             Assert.False(result.Imported);
             Assert.Contains("迁移标记状态无法识别", result.Message);
@@ -459,7 +1057,7 @@ public sealed class LegacyPythonMigrationTests
             await using var nativeStore = new NativeStore(nativePath);
             await nativeStore.InitializeAsync();
 
-            var result = await LegacyPythonMigration.TryImportAsync(nativePath, legacyPath, backupRoot);
+            var result = await LegacyPythonMigration.TryImportSyntheticAsync(nativePath, legacyPath, backupRoot);
 
             Assert.True(result.Imported, result.Message);
             Assert.Equal(1, result.ImportedSessions);
@@ -521,7 +1119,7 @@ public sealed class LegacyPythonMigrationTests
             await using var nativeStore = new NativeStore(nativePath);
             await nativeStore.InitializeAsync();
 
-            var result = await LegacyPythonMigration.TryImportAsync(nativePath, legacyPath, backupRoot);
+            var result = await LegacyPythonMigration.TryImportSyntheticAsync(nativePath, legacyPath, backupRoot);
 
             Assert.False(result.Imported);
             Assert.Contains("已拒绝整批导入", result.Message);
@@ -573,7 +1171,7 @@ public sealed class LegacyPythonMigrationTests
             await using var nativeStore = new NativeStore(nativePath);
             await nativeStore.InitializeAsync();
 
-            var result = await LegacyPythonMigration.TryImportAsync(nativePath, legacyPath, backupRoot);
+            var result = await LegacyPythonMigration.TryImportSyntheticAsync(nativePath, legacyPath, backupRoot);
 
             Assert.False(result.Imported);
             Assert.Contains("已拒绝整批导入", result.Message);
@@ -589,6 +1187,7 @@ public sealed class LegacyPythonMigrationTests
             DeleteTestRoot(root);
         }
     }
+
 
     [Fact]
     public async Task ExactPersistedMappingAllowsReplayWithoutCreatingAnotherSessionOrCheckin()
@@ -614,7 +1213,7 @@ public sealed class LegacyPythonMigrationTests
                 """);
             await using var nativeStore = new NativeStore(nativePath);
             await nativeStore.InitializeAsync();
-            var first = await LegacyPythonMigration.TryImportAsync(nativePath, legacyPath, backupRoot);
+            var first = await LegacyPythonMigration.TryImportSyntheticAsync(nativePath, legacyPath, backupRoot);
             Assert.True(first.Imported, first.Message);
             Assert.Equal(1, first.ImportedSessions);
             Assert.Equal(1, first.ImportedCheckins);
@@ -625,7 +1224,7 @@ public sealed class LegacyPythonMigrationTests
                 await command.ExecuteNonQueryAsync();
             }
 
-            var replay = await LegacyPythonMigration.TryImportAsync(nativePath, legacyPath, backupRoot);
+            var replay = await LegacyPythonMigration.TryImportSyntheticAsync(nativePath, legacyPath, backupRoot);
 
             Assert.True(replay.Imported, replay.Message);
             Assert.Equal(0, replay.ImportedSessions);
@@ -653,7 +1252,7 @@ public sealed class LegacyPythonMigrationTests
                 command.CommandText = "UPDATE sessions SET external_key = 'changed-key' WHERE id = 42";
                 await command.ExecuteNonQueryAsync();
             }
-            var changedIdentity = await LegacyPythonMigration.TryImportAsync(nativePath, legacyPath, backupRoot);
+            var changedIdentity = await LegacyPythonMigration.TryImportSyntheticAsync(nativePath, legacyPath, backupRoot);
             Assert.False(changedIdentity.Imported);
             Assert.Contains("映射与源记录不一致", changedIdentity.Message);
             Assert.Equal("0", await ReadScalarAsync(nativePath,
@@ -666,6 +1265,7 @@ public sealed class LegacyPythonMigrationTests
             DeleteTestRoot(root);
         }
     }
+
 
     [Fact]
     public async Task PersistsSeparateMappingsAndCheckinsForEachLegacySession()
@@ -692,7 +1292,7 @@ public sealed class LegacyPythonMigrationTests
             await using var nativeStore = new NativeStore(nativePath);
             await nativeStore.InitializeAsync();
 
-            var result = await LegacyPythonMigration.TryImportAsync(nativePath, legacyPath, backupRoot);
+            var result = await LegacyPythonMigration.TryImportSyntheticAsync(nativePath, legacyPath, backupRoot);
 
             Assert.True(result.Imported, result.Message);
             Assert.Equal(2, result.ImportedSessions);
@@ -730,6 +1330,7 @@ public sealed class LegacyPythonMigrationTests
         }
     }
 
+
     [Fact]
     public async Task ExistingSameNameSessionConflictsEvenWhenOperatorAndRepeaterMatch()
     {
@@ -749,12 +1350,13 @@ public sealed class LegacyPythonMigrationTests
                 INSERT INTO sessions VALUES(7, '精确冲突', '2026-11-14', 'BA4SAME', '同一中继',
                     'catalog', 'uid-7', 'session-7');
                 """);
+            var sourceBefore = await ReadLegacySnapshotAsync(legacyPath);
             await using var nativeStore = new NativeStore(nativePath);
             await nativeStore.InitializeAsync();
             var existing = await nativeStore.CreateSessionAsync(
                 "精确冲突", "2026-11-14", "BA4SAME", "同一中继");
 
-            var result = await LegacyPythonMigration.TryImportAsync(nativePath, legacyPath, backupRoot);
+            var result = await LegacyPythonMigration.TryImportSyntheticAsync(nativePath, legacyPath, backupRoot);
 
             Assert.False(result.Imported);
             Assert.Contains("没有精确且已持久化", result.Message);
@@ -766,12 +1368,14 @@ public sealed class LegacyPythonMigrationTests
             Assert.Equal("0", await ReadScalarAsync(nativePath,
                 "SELECT COUNT(*) FROM native_meta WHERE key LIKE 'legacy_python_session_map:%'"));
             Assert.False(Directory.Exists(backupRoot));
+            Assert.Equal(sourceBefore, await ReadLegacySnapshotAsync(legacyPath));
         }
         finally
         {
             DeleteTestRoot(root);
         }
     }
+
 
     [Fact]
     public async Task CheckinFailureRollsBackSessionMappingAndCompletionMarker()
@@ -791,6 +1395,7 @@ public sealed class LegacyPythonMigrationTests
                 INSERT INTO sessions VALUES(8, '回滚场次', '2026-11-13');
                 INSERT INTO checkins VALUES(80, 8, 1, 'BA4ROLLBACK', 'failure', 0);
                 """);
+            var sourceBefore = await ReadLegacySnapshotAsync(legacyPath);
             await using var nativeStore = new NativeStore(nativePath);
             await nativeStore.InitializeAsync();
             await using (var connection = await OpenConnectionAsync(nativePath, SqliteOpenMode.ReadWrite))
@@ -804,21 +1409,30 @@ public sealed class LegacyPythonMigrationTests
                 await command.ExecuteNonQueryAsync();
             }
 
+            var probe = new LegacyMigrationExecutionProbe();
             await Assert.ThrowsAsync<SqliteException>(async () =>
-                await LegacyPythonMigration.TryImportAsync(nativePath, legacyPath, backupRoot));
+                await LegacyPythonMigration.TryImportSyntheticAsync(nativePath, legacyPath, backupRoot, probe: probe));
 
+            Assert.Equal(1, probe.BeginTransactionCount);
+            Assert.Equal(1, probe.RollbackCount);
+            Assert.Equal(0, probe.CommitCount);
+            Assert.Equal(1, probe.BackupCreateNewCount);
+            Assert.True(Directory.Exists(backupRoot));
+            Assert.Single(Directory.EnumerateFiles(backupRoot, "*.db"));
             Assert.Equal("0", await ReadScalarAsync(nativePath, "SELECT COUNT(*) FROM sessions"));
             Assert.Equal("0", await ReadScalarAsync(nativePath, "SELECT COUNT(*) FROM checkins"));
             Assert.Equal("0", await ReadScalarAsync(nativePath,
                 "SELECT COUNT(*) FROM native_meta WHERE key = 'legacy_python_import'"));
             Assert.Equal("0", await ReadScalarAsync(nativePath,
                 "SELECT COUNT(*) FROM native_meta WHERE key LIKE 'legacy_python_session_map:%'"));
+            Assert.Equal(sourceBefore, await ReadLegacySnapshotAsync(legacyPath));
         }
         finally
         {
             DeleteTestRoot(root);
         }
     }
+
 
     [Fact]
     public async Task CancellationDoesNotWriteMappingsOrCompletionMarker()
@@ -841,7 +1455,7 @@ public sealed class LegacyPythonMigrationTests
             cancellation.Cancel();
 
             await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
-                await LegacyPythonMigration.TryImportAsync(nativePath, legacyPath, backupRoot, cancellation.Token));
+                await LegacyPythonMigration.TryImportSyntheticAsync(nativePath, legacyPath, backupRoot, cancellation.Token));
 
             Assert.Equal("0", await ReadScalarAsync(nativePath, "SELECT COUNT(*) FROM sessions"));
             Assert.Equal("0", await ReadScalarAsync(nativePath,
@@ -853,6 +1467,95 @@ public sealed class LegacyPythonMigrationTests
         {
             DeleteTestRoot(root);
         }
+    }
+
+    private static void CreateJunction(string linkPath, string targetPath)
+    {
+        var output = RunCmd("mklink", "/J", linkPath, targetPath);
+        if (!Directory.Exists(linkPath))
+        {
+            throw new IOException($"mklink /J 未创建 junction：{linkPath}；{output}");
+        }
+    }
+
+    private static void DeleteJunction(string linkPath)
+    {
+        if (Directory.Exists(linkPath) || File.Exists(linkPath))
+        {
+            RunCmd("rmdir", linkPath);
+        }
+    }
+
+    private static string RunCmd(params string[] arguments)
+    {
+        var startInfo = new ProcessStartInfo("cmd.exe")
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+        startInfo.ArgumentList.Add("/d");
+        startInfo.ArgumentList.Add("/c");
+        foreach (var argument in arguments)
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+
+        using var process = Process.Start(startInfo)
+            ?? throw new IOException("无法启动 cmd.exe。");
+        var stdout = process.StandardOutput.ReadToEnd();
+        var stderr = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+        if (process.ExitCode != 0)
+        {
+            throw new IOException(
+                $"cmd.exe {string.Join(' ', arguments)} 退出码 {process.ExitCode}：{stdout}{stderr}");
+        }
+        return stdout;
+    }
+
+    private static void RenameByHandle(SafeFileHandle handle, string destinationPath)
+    {
+        var ntPath = @"\??\" + Path.GetFullPath(destinationPath);
+        var nameBytes = Encoding.Unicode.GetBytes(ntPath);
+        var headerSize = Marshal.SizeOf<FileRenameInfoHeader>();
+        var rootOffset = (int)Marshal.OffsetOf<FileRenameInfoHeader>(
+            nameof(FileRenameInfoHeader.RootDirectory));
+        var nameLengthOffset = (int)Marshal.OffsetOf<FileRenameInfoHeader>(
+            nameof(FileRenameInfoHeader.FileNameLength));
+        var fileNameOffset = nameLengthOffset + sizeof(uint);
+        // FILE_RENAME_INFO 自带 WCHAR FileName[1] 且结构体按指针对齐；
+        // 原生最小合法缓冲区是 sizeof(FILE_RENAME_INFO)+FileNameLength，不能只传 fileNameOffset+len。
+        var bufferSize = headerSize + nameBytes.Length;
+        var buffer = Marshal.AllocHGlobal(bufferSize);
+        try
+        {
+            // 必须清零整个缓冲区：文件名之后的尾部字节若残留也会被原生重命名解析读到，导致间歇 123/206。
+            for (var i = 0; i < bufferSize; i++)
+            {
+                Marshal.WriteByte(buffer, i, 0);
+            }
+            Marshal.WriteIntPtr(buffer, rootOffset, IntPtr.Zero);
+            Marshal.WriteInt32(buffer, nameLengthOffset, nameBytes.Length);
+            Marshal.Copy(nameBytes, 0, IntPtr.Add(buffer, fileNameOffset), nameBytes.Length);
+            if (!SetFileInformationByHandle(
+                    handle, FileRenameInfoClass, buffer, (uint)bufferSize))
+            {
+                throw new IOException(
+                    $"SetFileInformationByHandle(FileRenameInfo) 错误 {Marshal.GetLastWin32Error()}。" );
+            }
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buffer);
+        }
+    }
+
+    private static void AssertNotRead(LegacyMigrationFieldRead field)
+    {
+        Assert.Equal("NotRead", field.Status);
+        Assert.False(string.IsNullOrWhiteSpace(field.Reason));
     }
 
     private static string CreateTestRoot()
@@ -988,4 +1691,23 @@ public sealed class LegacyPythonMigrationTests
     }
 
     private sealed record LegacyDatabaseSnapshot(string Schema, string Sessions, string Checkins);
+
+    private const int FileRenameInfoClass = 3;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FileRenameInfoHeader
+    {
+        [MarshalAs(UnmanagedType.Bool)]
+        internal bool ReplaceIfExists;
+        internal IntPtr RootDirectory;
+        internal uint FileNameLength;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetFileInformationByHandle(
+        SafeFileHandle fileHandle,
+        int fileInformationClass,
+        IntPtr fileInformation,
+        uint bufferSize);
 }

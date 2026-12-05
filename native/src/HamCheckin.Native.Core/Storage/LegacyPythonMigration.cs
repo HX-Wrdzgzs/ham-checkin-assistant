@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using Microsoft.Win32.SafeHandles;
 
 namespace HamCheckin.Native.Core.Storage;
 
@@ -13,75 +14,270 @@ public sealed record LegacyImportResult(
     int ImportedCheckins,
     int SkippedCheckins,
     string BackupPath,
-    string Message);
+    string Message,
+    bool Blocked = false);
 
-/// <summary>
-/// Native 1.0.0 首次运行时把旧 Python 数据库复制到 Native 数据库。
-/// 旧文件只读，导入前生成独立备份；导入失败不会改写旧库，也不会把半成品
-/// 标记成已完成。后续启动通过 native_meta 标记避免重复导入。
-/// </summary>
+public sealed record LegacyMigrationFieldRead(string Status, string Reason)
+{
+    public static LegacyMigrationFieldRead NotRead(string reason) => new("NotRead", reason);
+
+    public override string ToString() => $"{Status}({Reason})";
+}
+
+public sealed class LegacyMigrationPreflight
+{
+    internal LegacyMigrationPreflight(
+        string selectedSourcePath,
+        string nativeDatabasePath,
+        bool canImport,
+        string blockReason,
+        string snapshotSha256 = "",
+        string schemaFingerprint = "",
+        int userVersion = 0,
+        int sessionCount = 0,
+        int checkinCount = 0,
+        IReadOnlyList<string>? conflicts = null,
+        LegacyFileIdentity? sourceIdentity = null,
+        LegacyFileIdentity? targetIdentity = null,
+        string migrationState = "BlockedUnsupportedPlatform",
+        string sourcePresence = "NotChecked",
+        LegacyMigrationFieldRead? schemaRead = null,
+        LegacyMigrationFieldRead? migrationVersionRead = null,
+        LegacyMigrationFieldRead? fingerprintRead = null,
+        LegacyMigrationFieldRead? hashRead = null,
+        LegacyMigrationFieldRead? rowCountRead = null)
+    {
+        SelectedSourcePath = selectedSourcePath;
+        NativeDatabasePath = nativeDatabasePath;
+        CanImport = canImport;
+        BlockReason = blockReason;
+        SnapshotSha256 = snapshotSha256;
+        SchemaFingerprint = schemaFingerprint;
+        UserVersion = userVersion;
+        SessionCount = sessionCount;
+        CheckinCount = checkinCount;
+        Conflicts = conflicts ?? Array.Empty<string>();
+        SourceIdentity = sourceIdentity;
+        TargetIdentity = targetIdentity;
+        MigrationState = migrationState;
+        SourcePresence = sourcePresence;
+        SchemaRead = schemaRead ?? LegacyMigrationFieldRead.NotRead("未执行字段读取。");
+        MigrationVersionRead = migrationVersionRead
+            ?? LegacyMigrationFieldRead.NotRead("未执行字段读取。");
+        FingerprintRead = fingerprintRead ?? LegacyMigrationFieldRead.NotRead("未执行字段读取。");
+        HashRead = hashRead ?? LegacyMigrationFieldRead.NotRead("未执行字段读取。");
+        RowCountRead = rowCountRead ?? LegacyMigrationFieldRead.NotRead("未执行字段读取。");
+    }
+
+    public string SelectedSourcePath { get; }
+    internal string NativeDatabasePath { get; }
+    public bool CanImport { get; }
+    public string BlockReason { get; }
+    public string MigrationState { get; }
+    public string SourcePresence { get; }
+    public LegacyMigrationFieldRead SchemaRead { get; }
+    public LegacyMigrationFieldRead MigrationVersionRead { get; }
+    public LegacyMigrationFieldRead FingerprintRead { get; }
+    public LegacyMigrationFieldRead HashRead { get; }
+    public LegacyMigrationFieldRead RowCountRead { get; }
+    public string SnapshotSha256 { get; }
+    public string SchemaFingerprint { get; }
+    public int UserVersion { get; }
+    public int SessionCount { get; }
+    public int CheckinCount { get; }
+    public IReadOnlyList<string> Conflicts { get; }
+    internal LegacyFileIdentity? SourceIdentity { get; }
+    internal LegacyFileIdentity? TargetIdentity { get; }
+}
+
+internal sealed class LegacyMigrationExecutionProbe
+{
+    internal int BeginTransactionCount { get; private set; }
+    internal int RollbackCount { get; private set; }
+    internal int CommitCount { get; private set; }
+    internal int BackupCreateNewCount { get; private set; }
+    internal string? BackupTargetOverride { get; set; }
+    internal Exception? RollbackFailure { get; set; }
+    internal Action<string>? SnapshotCaptured { get; set; }
+    internal Action<string>? BackupDirectoryAnchored { get; set; }
+    internal Action<SafeFileHandle, string>? BackupFileCreated { get; set; }
+
+    internal void RecordBeginTransaction() => BeginTransactionCount++;
+    internal void RecordRollback() => RollbackCount++;
+    internal void RecordCommit() => CommitCount++;
+    internal void RecordBackupCreateNew() => BackupCreateNewCount++;
+    internal void ThrowIfRollbackFails()
+    {
+        if (RollbackFailure is { } exception)
+        {
+            throw exception;
+        }
+    }
+}
 public static class LegacyPythonMigration
 {
+    private static readonly string[] AllowedPlatformCombinations = Array.Empty<string>();
+
     private const string MigrationKey = "legacy_python_import";
     private const string SessionMappingKeyPrefix = "legacy_python_session_map:";
     private const int MappingVersion = 1;
 
-    public static async Task<LegacyImportResult> TryImportAsync(
+    /// <summary>
+    /// 从用户显式选择的旧库生成预检回执；当前迁移平台 allowlist 为空，因此所有平台均 fail closed。
+    /// </summary>
+    public static Task<LegacyMigrationPreflight> PreflightAsync(
+        string selectedSourcePath,
         string nativeDatabasePath,
-        string legacyDatabasePath,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var hasExplicitSource = !string.IsNullOrWhiteSpace(selectedSourcePath);
+        var selectedPath = hasExplicitSource ? Path.GetFullPath(selectedSourcePath) : string.Empty;
+        var targetPath = Path.GetFullPath(nativeDatabasePath);
+        var allowlistEmpty = AllowedPlatformCombinations.Length == 0;
+        var reason = allowlistEmpty
+            ? "旧库迁移平台安全门已关闭：allowlist 为空。本次迁移预检未访问源路径、未打开源 SQLite、未读取指纹/哈希/行数；未创建迁移备份或迁移写事务；启动初始化的 Native 数据库和已有记录不受影响。"
+            : "当前 OS/build/卷组合不在已验证的迁移 allowlist 中；迁移已拒绝。";
+        var fieldReason = allowlistEmpty
+            ? "allowlist 为空：未访问源路径/未打开源 SQLite"
+            : "当前平台不在已验证的迁移 allowlist 中：未执行字段读取";
+        if (!hasExplicitSource)
+        {
+            reason += " 未选择显式旧源路径；未访问任何源库。";
+            fieldReason += "；未选择显式旧源路径；未访问任何源库";
+        }
+
+        var notRead = LegacyMigrationFieldRead.NotRead(fieldReason);
+        return Task.FromResult(new LegacyMigrationPreflight(
+            selectedPath, targetPath, false, reason,
+            migrationState: "BlockedUnsupportedPlatform",
+            sourcePresence: "NotChecked",
+            schemaRead: notRead,
+            migrationVersionRead: notRead,
+            fingerprintRead: notRead,
+            hashRead: notRead,
+            rowCountRead: notRead));
+    }
+    public static Task<LegacyImportResult> TryImportAsync(
+        string selectedSourcePath,
+        string nativeDatabasePath,
+        LegacyMigrationPreflight accepted,
         string backupRoot,
         CancellationToken cancellationToken = default)
     {
-        var hasLegacyDatabase = File.Exists(legacyDatabasePath);
-        if (!hasLegacyDatabase && !File.Exists(nativeDatabasePath))
+        ArgumentNullException.ThrowIfNull(accepted);
+        ArgumentException.ThrowIfNullOrWhiteSpace(backupRoot);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (string.IsNullOrWhiteSpace(selectedSourcePath))
         {
-            return new(false, false, 0, 0, 0, "", "没有发现旧版 Python 数据库。");
+            return Task.FromResult(new LegacyImportResult(
+                false, false, 0, 0, 0, "", "未选择显式旧源路径；迁移已拒绝。", true));
+        }
+        var selectedPath = Path.GetFullPath(selectedSourcePath);
+        var targetPath = Path.GetFullPath(nativeDatabasePath);
+        _ = Path.GetFullPath(backupRoot);
+        if (!string.Equals(targetPath, accepted.NativeDatabasePath, StringComparison.OrdinalIgnoreCase))
+        {
+            return Task.FromResult(new LegacyImportResult(
+                false, false, 0, 0, 0, "", "Native 目标路径与预检回执不一致；迁移已拒绝。", true));
+        }
+        if (!string.Equals(selectedPath, accepted.SelectedSourcePath, StringComparison.OrdinalIgnoreCase))
+        {
+            return Task.FromResult(new LegacyImportResult(
+                false, false, 0, 0, 0, "", "所选旧库路径与预检回执不一致；迁移已拒绝。", true));
+        }
+        if (!accepted.CanImport || AllowedPlatformCombinations.Length == 0
+            || accepted.SourceIdentity is null || accepted.TargetIdentity is null)
+        {
+            var reason = string.IsNullOrWhiteSpace(accepted.BlockReason)
+                ? "旧库迁移平台安全门已关闭；迁移已拒绝。"
+                : accepted.BlockReason;
+            return Task.FromResult(new LegacyImportResult(false, false, 0, 0, 0, "", reason, true));
+        }
+        return Task.FromResult(new LegacyImportResult(
+            false, false, 0, 0, 0, "", "当前平台不在已验证的迁移 allowlist 中；迁移已拒绝。", true));
+    }
+    internal static async Task<LegacyImportResult> TryImportSyntheticAsync(
+        string nativeDatabasePath,
+        string legacyDatabasePath,
+        string backupRoot,
+        CancellationToken cancellationToken = default,
+        LegacyMigrationExecutionProbe? probe = null)
+    {
+        var nativePath = Path.GetFullPath(nativeDatabasePath);
+        var legacyPath = Path.GetFullPath(legacyDatabasePath);
+        var normalizedBackupRoot = Path.GetFullPath(backupRoot);
+        var nativeDataDirectory = Path.GetDirectoryName(nativePath)
+            ?? throw new InvalidOperationException("无法确定合成 Native 数据库目录。" );
+        var syntheticRoot = Path.GetDirectoryName(nativeDataDirectory)
+            ?? throw new InvalidOperationException("无法确定合成迁移临时根。" );
+        var expectedTemporaryParent = Path.Combine(
+            Path.GetFullPath(Path.GetTempPath()), "ham-native-migration");
+        if (!Directory.Exists(syntheticRoot)
+            || !string.Equals(
+                Path.GetFullPath(Path.GetDirectoryName(syntheticRoot) ?? string.Empty),
+                expectedTemporaryParent,
+                StringComparison.OrdinalIgnoreCase)
+            || !Guid.TryParseExact(Path.GetFileName(syntheticRoot), "N", out _)
+            || !IsPathUnderRoot(syntheticRoot, nativePath)
+            || !IsPathUnderRoot(syntheticRoot, legacyPath)
+            || !IsPathUnderRoot(syntheticRoot, normalizedBackupRoot))
+        {
+            throw new InvalidOperationException(
+                "合成迁移入口仅允许使用 OS 临时目录下 GUID 隔离根中的数据。" );
         }
 
-        var nativeDirectory = Path.GetDirectoryName(nativeDatabasePath)
-            ?? throw new InvalidOperationException("无法确定原生数据库目录。");
-        if (hasLegacyDatabase)
+        LegacyMigrationSnapshot.EnsureNoReparsePath(nativePath);
+        LegacyMigrationSnapshot.EnsureNoReparsePath(legacyPath);
+        LegacyMigrationSnapshot.EnsureNoReparsePath(normalizedBackupRoot);
+        var rootIdentityPath = Path.Combine(syntheticRoot, $".migration-scope-{Guid.NewGuid():N}");
+        using var rootIdentityMarker = new FileStream(
+            rootIdentityPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read, 1,
+            FileOptions.DeleteOnClose);
+        var syntheticRootIdentity = LegacyMigrationSnapshot.GetIdentity(
+            rootIdentityMarker.SafeFileHandle, "读取合成迁移临时根身份失败");
+        VerifySyntheticRootIdentity(syntheticRoot, rootIdentityPath, syntheticRootIdentity);
+
+        var hasLegacyDatabase = File.Exists(legacyPath);
+        if (!File.Exists(nativePath))
         {
-            Directory.CreateDirectory(nativeDirectory);
+            return new(hasLegacyDatabase, false, 0, 0, 0, "", "所选旧库或已初始化的 Native 数据库不存在；未开始迁移。", true);
         }
-        await using var native = await OpenAsync(nativeDatabasePath,
-            hasLegacyDatabase ? SqliteOpenMode.ReadWriteCreate : SqliteOpenMode.ReadWrite,
-            cancellationToken).ConfigureAwait(false);
+        if (!hasLegacyDatabase)
+        {
+            await using var existingNative = await OpenAsync(
+                nativePath, SqliteOpenMode.ReadOnly, cancellationToken).ConfigureAwait(false);
+            if (await TableExistsAsync(existingNative, "native_meta", cancellationToken).ConfigureAwait(false))
+            {
+                var markerResultWithoutLegacy = await ReadMigrationMarkerResultAsync(existingNative, cancellationToken)
+                    .ConfigureAwait(false);
+                if (markerResultWithoutLegacy is not null)
+                {
+                    return markerResultWithoutLegacy;
+                }
+            }
+
+            return new(false, false, 0, 0, 0, "", "没有发现旧版 Python 数据库。" );
+        }
+
+        await using var snapshot = await LegacyMigrationSnapshot.CaptureAsync(
+            legacyPath, nativePath, cancellationToken).ConfigureAwait(false);
+        probe?.SnapshotCaptured?.Invoke(snapshot.SnapshotPath);
+        snapshot.ReserveTarget(nativePath, snapshot.TargetIdentity, cancellationToken);
+        snapshot.VerifyTargetPathIdentity(nativePath);
+        await using var native = await OpenAsync(nativePath, SqliteOpenMode.ReadWrite, cancellationToken)
+            .ConfigureAwait(false);
+        snapshot.VerifyTargetPathIdentity(nativePath);
         var hasNativeMeta = await TableExistsAsync(native, "native_meta", cancellationToken).ConfigureAwait(false);
         if (!hasNativeMeta)
         {
-            return new(hasLegacyDatabase, false, 0, 0, 0, "",
-                hasLegacyDatabase ? "原生数据库尚未初始化，未导入旧版数据。" : "没有发现旧版 Python 数据库。");
+            return new(true, false, 0, 0, 0, "", "原生数据库尚未初始化，未导入旧版数据。");
         }
 
-        var marker = await ReadMigrationMarkerAsync(native, cancellationToken).ConfigureAwait(false);
-        if (marker is not null)
+        var markerResult = await ReadMigrationMarkerResultAsync(native, cancellationToken).ConfigureAwait(false);
+        if (markerResult is not null)
         {
-            if (marker.Status is "completed" or "skipped-native-data-exists")
-            {
-                var mappingCount = marker.MappingVersion == MappingVersion
-                    && !string.IsNullOrWhiteSpace(marker.Source)
-                    && marker.MappedSessions.HasValue
-                    ? await CountSessionMappingsAsync(native, marker.Source, cancellationToken)
-                        .ConfigureAwait(false)
-                    : -1;
-                var traceable = marker.MappingVersion == MappingVersion
-                    && marker.MappedSessions == mappingCount;
-                var message = marker.Status == "skipped-native-data-exists"
-                    ? "原生数据库已有数据，未导入旧版数据库；该标记不能证明旧版数据库已经完成过迁移，历史映射不可追溯。"
-                    : traceable
-                        ? "旧版数据库已经完成过迁移。"
-                        : "旧版数据库已经完成过迁移；历史映射不可追溯。";
-                return new(true, false, 0, 0, 0, "", message);
-            }
-
-            return new(true, false, 0, 0, 0, "",
-                "原生迁移标记状态无法识别，已拒绝重复导入。");
-        }
-
-        if (!hasLegacyDatabase)
-        {
-            return new(false, false, 0, 0, 0, "", "没有发现旧版 Python 数据库。");
+            return markerResult;
         }
 
         if (!await TableExistsAsync(native, "sessions", cancellationToken).ConfigureAwait(false)
@@ -90,17 +286,22 @@ public static class LegacyPythonMigration
             return new(true, false, 0, 0, 0, "", "原生数据库尚未初始化，未导入旧版数据。");
         }
 
-        var source = Path.GetFullPath(legacyDatabasePath);
-        var legacy = await ReadLegacyAsync(legacyDatabasePath, cancellationToken).ConfigureAwait(false);
+        var source = snapshot.SourcePath;
+        var legacy = await ReadLegacyAsync(snapshot.SnapshotPath, cancellationToken).ConfigureAwait(false);
         var validationError = ValidateLegacy(legacy);
         if (validationError is not null)
         {
             return new(true, false, 0, 0, 0, "", validationError);
         }
 
+        snapshot.VerifyTargetPathIdentity(nativePath);
+        probe?.RecordBeginTransaction();
         await using var transaction = await native.BeginTransactionAsync(
             System.Data.IsolationLevel.Serializable, cancellationToken).ConfigureAwait(false);
         var sqliteTransaction = (SqliteTransaction)transaction;
+        var transactionCompleted = false;
+        try
+        {
         var sessionPlans = new List<LegacySessionPlan>(legacy.Sessions.Count);
         foreach (var oldSession in legacy.Sessions)
         {
@@ -111,7 +312,7 @@ public static class LegacyPythonMigration
                 native, sqliteTransaction, source, oldSession.Id, cancellationToken).ConfigureAwait(false);
             if (mapping is not null && !MatchesMapping(mapping, source, oldSession, date, name))
             {
-                return new(true, false, 0, 0, 0, "", "旧场次映射与源记录不一致，已拒绝整批导入。");
+                throw new LegacyMigrationRejectedException("旧场次映射与源记录不一致，已拒绝整批导入。");
             }
 
             var existing = await FindSessionAsync(native, sqliteTransaction, date, name, cancellationToken)
@@ -120,8 +321,7 @@ public static class LegacyPythonMigration
             {
                 if (mapping is null || mapping.NativeSessionId != existing.Value)
                 {
-                    return new(true, false, 0, 0, 0, "",
-                        "原生数据库存在同日同名场次，但没有精确且已持久化的旧场次映射；已拒绝整批导入。");
+                    throw new LegacyMigrationRejectedException("原生数据库存在同日同名场次，但没有精确且已持久化的旧场次映射；已拒绝整批导入。");
                 }
 
                 sessionPlans.Add(new(oldSession, date, name, existing));
@@ -133,8 +333,7 @@ public static class LegacyPythonMigration
                 if (!await SessionMatchesAsync(native, sqliteTransaction, mapping.NativeSessionId,
                         date, name, cancellationToken).ConfigureAwait(false))
                 {
-                    return new(true, false, 0, 0, 0, "",
-                        "已持久化旧场次映射的原生目标不存在或不匹配；已拒绝整批导入。");
+                    throw new LegacyMigrationRejectedException("已持久化旧场次映射的原生目标不存在或不匹配；已拒绝整批导入。");
                 }
 
                 sessionPlans.Add(new(oldSession, date, name, mapping.NativeSessionId));
@@ -144,9 +343,10 @@ public static class LegacyPythonMigration
             sessionPlans.Add(new(oldSession, date, name, null));
         }
 
-        Directory.CreateDirectory(backupRoot);
-        var backupPath = await CreateBackupAsync(legacyDatabasePath, backupRoot, cancellationToken)
-            .ConfigureAwait(false);
+        snapshot.VerifyTargetPathIdentity(nativePath);
+        var backupPath = await CreateBackupAsync(
+                snapshot.SnapshotPath, normalizedBackupRoot, syntheticRoot, rootIdentityPath,
+                syntheticRootIdentity, snapshot.SnapshotSha256, cancellationToken, probe).ConfigureAwait(false);
         var sessionMap = new Dictionary<long, long>();
         var importedSessions = 0;
         var importedCheckins = 0;
@@ -283,11 +483,40 @@ public static class LegacyPythonMigration
             skipped = skippedCheckins,
             at = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture)
         }, cancellationToken, sqliteTransaction).ConfigureAwait(false);
+        snapshot.VerifyTargetPathIdentity(nativePath);
+        probe?.RecordCommit();
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        transactionCompleted = true;
 
         return new(true, true, importedSessions, importedCheckins, skippedCheckins, backupPath,
             $"已从旧版数据库导入 {importedSessions} 个场次、{importedCheckins} 条签到；旧库已备份。");
+        }
+        catch (Exception exception)
+        {
+            if (!transactionCompleted)
+            {
+                try
+                {
+                    probe?.ThrowIfRollbackFails();
+                    await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (Exception rollbackException)
+                {
+                    throw new AggregateException(
+                        "迁移失败，且事务回滚失败。", exception, rollbackException);
+                }
+                probe?.RecordRollback();
+                transactionCompleted = true;
+            }
+
+            if (exception is LegacyMigrationRejectedException rejected)
+            {
+                return new(true, false, 0, 0, 0, "", rejected.Message);
+            }
+            throw;
+        }
     }
+
 
     private static async Task<LegacySnapshot> ReadLegacyAsync(
         string path, CancellationToken cancellationToken)
@@ -409,37 +638,154 @@ public static class LegacyPythonMigration
     private static string Expr(IReadOnlySet<string> columns, string column, string fallback = "''") =>
         columns.Contains(column) ? $"COALESCE(\"{column}\", {fallback})" : fallback;
 
-    private static async Task<string> CreateBackupAsync(
-        string source, string backupRoot, CancellationToken cancellationToken)
+    private sealed class LegacyMigrationRejectedException(string message) : Exception(message);
+
+
+    private static bool IsPathUnderRoot(string root, string path) =>
+        WindowsAnchoredFileSystem.IsPathUnderRoot(root, path);
+
+    private static void VerifySyntheticRootIdentity(
+        string syntheticRoot,
+        string identityPath,
+        LegacyFileIdentity expectedIdentity)
     {
-        var fileName = $"legacy-python-{DateTimeOffset.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.db";
-        var target = Path.Combine(backupRoot, fileName);
-        await using var sourceConnection = await OpenAsync(source, SqliteOpenMode.ReadOnly, cancellationToken)
-            .ConfigureAwait(false);
+        if (!Directory.Exists(syntheticRoot) || !IsPathUnderRoot(syntheticRoot, identityPath))
+        {
+            throw new IOException("合成迁移临时根路径已变化。" );
+        }
+        LegacyMigrationSnapshot.EnsureNoReparsePath(syntheticRoot);
+        if (LegacyMigrationSnapshot.GetPathIdentity(identityPath, "复核合成迁移临时根身份失败")
+            != expectedIdentity)
+        {
+            throw new IOException("合成迁移临时根身份发生变化。" );
+        }
+    }
+
+    private static async Task<string> CreateBackupAsync(
+        string normalizedSnapshotPath,
+        string backupRoot,
+        string syntheticRoot,
+        string rootIdentityPath,
+        LegacyFileIdentity syntheticRootIdentity,
+        string expectedSha256,
+        CancellationToken cancellationToken,
+        LegacyMigrationExecutionProbe? probe)
+    {
+        LegacyMigrationSnapshot.EnsureNoReparsePath(backupRoot);
+        VerifySyntheticRootIdentity(syntheticRoot, rootIdentityPath, syntheticRootIdentity);
+        using var backupRootHandle = WindowsAnchoredFileSystem.OpenDirectoryAnchored(backupRoot);
+        probe?.BackupDirectoryAnchored?.Invoke(backupRoot);
+        var targetName = probe?.BackupTargetOverride is { } targetOverride
+            ? ResolveBackupTargetName(backupRoot, targetOverride)
+            : $"legacy-python-{DateTimeOffset.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.db";
+        VerifySyntheticRootIdentity(syntheticRoot, rootIdentityPath, syntheticRootIdentity);
+
+        SafeFileHandle? targetHandle = null;
         try
         {
-            await using var vacuum = sourceConnection.CreateCommand();
-            vacuum.CommandText = "VACUUM INTO $target";
-            Add(vacuum, "$target", target);
-            await vacuum.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (SqliteException)
-        {
-            if (File.Exists(target))
+            probe?.RecordBackupCreateNew();
+            targetHandle = WindowsAnchoredFileSystem.CreateFileAnchored(backupRootHandle, targetName);
+            var targetPath = WindowsAnchoredFileSystem.GetFinalPathUnderRoot(
+                targetHandle, syntheticRoot, "创建迁移备份后复核最终路径失败");
+            probe?.BackupFileCreated?.Invoke(targetHandle, targetPath);
+            var written = await CopyToHandleAsync(
+                normalizedSnapshotPath, targetHandle, cancellationToken).ConfigureAwait(false);
+            RandomAccess.FlushToDisk(targetHandle);
+            var actualSha256 = await ComputeHandleSha256Async(
+                targetHandle, written, cancellationToken).ConfigureAwait(false);
+            if (!string.Equals(actualSha256, expectedSha256, StringComparison.Ordinal))
             {
-                File.Delete(target);
+                throw new InvalidDataException("迁移备份与已验证的私有快照哈希不一致。" );
             }
-            File.Copy(source, target, overwrite: false);
-            foreach (var suffix in new[] { "-wal", "-shm" })
+            return targetPath;
+        }
+        catch (Exception backupException)
+        {
+            if (targetHandle is not null)
             {
-                var sidecar = source + suffix;
-                if (File.Exists(sidecar))
+                try
                 {
-                    File.Copy(sidecar, target + suffix, overwrite: false);
+                    WindowsAnchoredFileSystem.DeleteByHandle(targetHandle, "按句柄清理迁移备份失败");
+                }
+                catch (Exception cleanupException)
+                {
+                    throw new AggregateException(
+                        "迁移备份失败，且无法按句柄清理本次创建的文件；可能存在 partial 残留。",
+                        backupException, cleanupException);
                 }
             }
+            throw;
         }
-        return target;
+        finally
+        {
+            targetHandle?.Dispose();
+        }
+    }
+
+    private static string ResolveBackupTargetName(string backupRoot, string targetOverride)
+    {
+        var fullPath = Path.GetFullPath(targetOverride);
+        var name = Path.GetFileName(fullPath);
+        var parent = Path.GetDirectoryName(fullPath);
+        if (string.IsNullOrEmpty(name)
+            || name is "." or ".."
+            || !string.Equals(
+                Path.TrimEndingDirectorySeparator(parent ?? string.Empty),
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(backupRoot)),
+                StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("迁移备份覆盖名称必须是隔离备份目录下的单个文件名。");
+        }
+        return name;
+    }
+
+    private static async Task<long> CopyToHandleAsync(
+        string sourcePath, SafeFileHandle destination, CancellationToken cancellationToken)
+    {
+        const int bufferSize = 128 * 1024;
+        await using var source = new FileStream(
+            sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize,
+            FileOptions.Asynchronous | FileOptions.SequentialScan);
+        var buffer = new byte[bufferSize];
+        long offset = 0;
+        while (true)
+        {
+            var read = await source.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false);
+            if (read == 0)
+            {
+                break;
+            }
+            await RandomAccess.WriteAsync(destination, buffer.AsMemory(0, read), offset, cancellationToken)
+                .ConfigureAwait(false);
+            offset += read;
+        }
+        return offset;
+    }
+
+    private static async Task<string> ComputeHandleSha256Async(
+        SafeFileHandle handle, long length, CancellationToken cancellationToken)
+    {
+        const int bufferSize = 128 * 1024;
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = new byte[bufferSize];
+        long offset = 0;
+        while (offset < length)
+        {
+            var read = await RandomAccess.ReadAsync(
+                handle, buffer.AsMemory(0, (int)Math.Min(buffer.Length, length - offset)), offset,
+                cancellationToken).ConfigureAwait(false);
+            if (read == 0)
+            {
+                throw new EndOfStreamException("迁移备份在哈希复核期间提前结束。" );
+            }
+            hash.AppendData(buffer, 0, read);
+            offset += read;
+        }
+        if (RandomAccess.GetLength(handle) != length)
+        {
+            throw new IOException("迁移备份长度在哈希复核期间发生变化。" );
+        }
+        return Convert.ToHexString(hash.GetHashAndReset());
     }
 
     private static async Task<SqliteConnection> OpenAsync(
@@ -480,6 +826,36 @@ public static class LegacyPythonMigration
             columns.Add(reader.GetString(1));
         }
         return columns;
+    }
+
+    private static async Task<LegacyImportResult?> ReadMigrationMarkerResultAsync(
+        SqliteConnection connection, CancellationToken cancellationToken)
+    {
+        var marker = await ReadMigrationMarkerAsync(connection, cancellationToken).ConfigureAwait(false);
+        if (marker is not null)
+        {
+            if (marker.Status is "completed" or "skipped-native-data-exists")
+            {
+                var mappingCount = marker.MappingVersion == MappingVersion
+                    && !string.IsNullOrWhiteSpace(marker.Source)
+                    && marker.MappedSessions.HasValue
+                    ? await CountSessionMappingsAsync(connection, marker.Source, cancellationToken)
+                        .ConfigureAwait(false)
+                    : -1;
+                var traceable = marker.MappingVersion == MappingVersion
+                    && marker.MappedSessions == mappingCount;
+                var message = marker.Status == "skipped-native-data-exists"
+                    ? "原生数据库已有数据，未导入旧版数据库；该标记不能证明旧版数据库已经完成过迁移，历史映射不可追溯。"
+                    : traceable
+                        ? "旧版数据库已经完成过迁移。"
+                        : "旧版数据库已经完成过迁移；历史映射不可追溯。";
+                return new(true, false, 0, 0, 0, "", message);
+            }
+
+            return new(true, false, 0, 0, 0, "",
+                "原生迁移标记状态无法识别，已拒绝重复导入。");
+        }
+        return null;
     }
 
     private static async Task<MigrationMarker?> ReadMigrationMarkerAsync(

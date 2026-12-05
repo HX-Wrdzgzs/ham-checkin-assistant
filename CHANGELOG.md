@@ -4,6 +4,8 @@
 
 ### 新增
 
+- 2026-12-04：完成 NAT-T018 快捷键持久化与建议撤销：独立 `config.json` 快捷键节、手势规范化/作用域冲突、启动加载后注册、注册→保存→提交与失败回滚/未知状态、QTH/呼号提示建议撤销（绑定草稿 revision/rawText，不触 Store/文本）。SDK 10.0.401 Release build 0 errors/85 warnings；定向 75/75、最终全量 545/545。真实 WPF 桌面/OS 全局热键未验证。
+
 - 2026-11-17：为 Native WPF 添加 FollowSystem/Light/Dark 主题偏好、高对比优先与全窗口动态语义资源，并加入本地偏好持久化和合成测试。SDK 10.0.401 Release build exit 0（0 errors）；保留的 Release 构建日志含 54 行原始 warning 诊断记录（包含项目重复发出的诊断行），按项目/文件/行/列/代码/消息组合去重后，共 27 条项目范围内的不同诊断，涉及 8 种诊断代码；Category!=Hardware 测试 303/303 通过，correctness review 0 Critical/0 Major。真实 AppsUseLightTheme 通知映射及桌面矩阵仍 NOT_VERIFIED/NOT_RUN；NAT-T022 保持开放。
 - 2026-11-20：为 Native WPF 侧栏展示用户提供的完整海报，并配置 EXE 多尺寸 ICO 与窗口海报图标；为避免 WPF 解码 ICO 时启动崩溃，窗口图标使用已打包 JPEG。SDK 10.0.401 Release `--no-restore` 构建通过；隔离启动后侧栏海报未裁切、标题栏品牌图标可见。
 - 2026-11-22：完成 Native 主界面页面切换与五个二级窗口入口过渡：页面 180 ms、窗口 160 ms 的淡入+位移，统一由 `WindowMotion` 处理，尊重 `SystemParameters.ClientAreaAnimation` 与“过渡动画”开关；快速切页可取消，结束无回跳。新增 WPF UI 测试覆盖启用、禁用和快速切换；SDK 10.0.401 Release `--no-restore` 构建 0 errors，`Category!=Hardware` 测试 Core 250 + UI 55 = 305/305 通过。硬件/真实网络/生产迁移/安装发布未运行。
@@ -14,9 +16,19 @@
 - 2026-11-26：接入“手机收件”PC 页面：显式启动/停止私网服务、地址/端口/PIN/URL、已连接手机、待确认列表、逐条确认/拒绝和快速页待确认提示；批准前不写 SQLite，`WriteCommitted` 不显示为已确认，App 运行时包含 `Microsoft.AspNetCore.App`。SDK 10.0.401 Release 构建 0 errors；Native 308 + UI 70 = **378/378 passed**。真实手机/局域网联调、自包含发布体积和现场验收仍未完成。
 
 - 2026-11-26：为「手机收件」加入扫码连接：运行时显示二维码，内容为手机页面 URL + `#pin=本次PIN`（fragment 不发送到服务器）；手机扫码打开后自动填入 PIN，仍需手点连接；停止或轮换 PIN 会清空旧二维码。使用 QRCoder 1.6.0（MIT，仅 App 引用，只生成 PNG）。SDK 10.0.401 Release 构建 0 errors；Native 308 + UI 74 = 382/382 passed；真机扫码仍未验证。
+- 2026-11-27：调整「手机收件」页面说明，将扫码设为首选连接方式，说明 PIN 自动填入及仍需手动点击“连接”，并保留手动输入地址/PIN作为备用；保留私有局域网、未加密 HTTP 风险及 PC 明确确认后写入 SQLite 的提示。
+- 2026-11-28：完成 UI 截图子集：字体/圆角按钮样式、记录列表列对齐、手机收件页改名及服务状态驱动按钮、旧标签移除与二维码空状态；并实现/验证场次永久删除（默认取消的不可撤销确认、取消无副作用、仅删除本地 SQLite 场次/签到/审计记录且不改外部 Excel；手机收件运行/启停、待确认提交、审批中及同场 Excel 导出时阻止删除，删除当前场次后选择或创建替代场次）。SDK 10.0.401 Release build exit 0（50 warnings/0 errors）；`Category!=Hardware` Core 311 + UI 85 = **396/396 passed**（0 failed/0 skipped）；聚焦取消无副作用和合成 `.xlsx` SHA-256 不变检查各 1 passed。真实 WPF 桌面视觉、IME、可访问性 NOT_VERIFIED。
+- 2026-11-29：完成 Native 备份恢复 NAT-T004 本机合成隔离验收：恢复写入 `AppPaths.BackupRoot/native/restored` 独立副本，不覆盖或激活活动数据库；备份不加密、UI 显示警告、无限保留且不自动删除。Core 聚焦 `NativeBackupTests` 32/32 passed（0 failed/0 skipped），UI 聚焦 `NativeBackupUiTests` 5/5 passed（0 failed/0 skipped）；Release solution build exit 0（0 errors/80 warnings）。快照按SQLite定义、列、所有行/值及submission marker对账，manifest校验表计数、SHA-256、quick_check与FK violations；损坏/SHA不符和占用目标拒绝。`BeforeSnapshot` 注入的“disk-full”只证明操作不发布并留下未发布 staging；这是合成故障注入，不是真实磁盘空间耗尽测试。仅覆盖合成隔离SQLite，不代表生产迁移/灾难恢复或真实桌面UI/DPI/IME/读屏/硬件验收；NAT-T005/006/007仍开放。审查边界：WAL `journal_mode` PRAGMA位于schema事务之外，失败回滚不保证撤销持久WAL切换；没有独立的Initialize事务中途取消测试，已有 `NativeBackupTests.cs:316-349` 仅覆盖预取消后重试。日志见 [Native README](native/README.md)。
 
 ### 修复
 
+- 2026-12-04：完成 NAT-T019 资料库状态可见性与坏库保护：资料库页显示 MiitStatus/CatalogSummary/LocationStatus，启动按钮忙碌态与取消按钮；取消后“正在取消…”在同步完成/OCE/异常/未发布各出口结算，finally 仅兜底；坏 QTH 库/缺表捕获保留旧树并显示错误；QTH 按钮明示“仅本地”刷新。SDK 10.0.401 Release build 0 errors/85 warnings；CatalogPublication 15/15、QthPackageService 4/4、全量 553/553。真实 WPF 按钮点击/网络取消未验证。
+
+- 2026-12-04：加固 Native 旧库迁移备份安全：卷根逐组件目录句柄锚定、相对句柄创建/写入备份、创建后句柄最终路径校验、失败仅按原创建句柄删除；空 allowlist 预检改为零源 I/O 回执（BlockedUnsupportedPlatform、SourcePresence=NotChecked、schema/迁移版本/指纹/哈希/行数 NotRead），UI 明示“源存在性：未检查”。SDK 10.0.401 Release build 0 errors；LegacyPythonMigrationTests 45/45×3、LegacyMigrationSnapshotTests 8/8、Category!=Hardware 367/367、headless LegacyMigrationUiTests 1/1。allowlist 仍为空；真实桌面/生产迁移未验收。
+
+- 2026-11-28：修复麦克风 PCM peak 在 `short.MinValue` 上调用 `Math.Abs(short)` 溢出的问题，先扩宽至 `int`；增加合成极值回归（min/0/max）。SDK 10.0.401，聚焦 UI 测试 3/3 通过，correctness review approve；未启用硬件测试。
+- 2026-11-28：补强旧库迁移回归：同日同名且 external identity 冲突时拒绝导入，并断言合成旧库快照不变；SDK 10.0.401，`LegacyPythonMigrationTests` 32/32 通过。仅合成数据，未触生产库。
+- 2026-11-28：修复麦克风硬件 UI 用例在当前 xUnit/VSTest runner 中动态 Skip 被误报为失败：改为授权条件 Skip，并保留用例内 WinMM 前守卫。SDK 10.0.401 Release build exit 0（33 warnings/0 errors）；非硬件 `QuickInputUiTests` 43/43通过，未授权枚举 1 skipped/0 failed/exit 0。真实麦克风与远端 Actions 仍 NOT_RUN。
 - 2026-11-22：关于页删除“Windows 原生版 · 快速、离线、键盘优先”副标题；版本、更新渠道和数据位置等内容保留。UI 测试与隔离视觉树断言通过。
 - 2026-11-21：修复主界面正文字重偏细：`MainWindow.xaml:14` 根节点继承 `FontWeight="SemiBold"`，使普通导航、字段标签、表头与状态文字和已选导航项一致；本机 Microsoft YaHei UI 仅有 Regular/Bold/Light，`Medium` 会落回 Regular，故改用 `SemiBold`。SDK 10.0.401 Release `--no-restore` 构建 exit 0（0 errors/24 warnings）；隔离实例截图确认主要区域文字变粗且无明显截断。完整 DPI/主题/读屏矩阵未验证。
 - 2026-11-14：Excel导出固定场次快照并使用净化后的单文件名和所选目录；先生成临时工作簿，再提交目标。仅经用户明确确认的既有目标才允许替换，确认授权的是该路径提交时的当前文件（非内容/文件ID CAS），确认提示警告此残余风险且默认 `MessageBoxResult.No`；未授权目标及竞争新建不覆盖、失败关闭。SDK 10.0.401 `--no-restore`：Native导出/E2E/VideoReplay窄测16/16、UI切场1/1、默认No改动后UI切场1/1（exit 0）；不代表完整UI验收。

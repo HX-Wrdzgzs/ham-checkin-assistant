@@ -26,6 +26,12 @@ public enum EffectiveTheme
 public sealed class ThemeService : IDisposable
 {
     private const string PersonalizeKey = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+
+    // QR cards must stay light-on-dark in every theme (including high contrast)
+    // or phone cameras cannot scan them.
+    private static readonly SolidColorBrush QrCardSurface = CreateBrush(255, 255, 255);
+    private static readonly SolidColorBrush QrCardText = CreateBrush(17, 25, 40);
+
     private Application? _application;
     private ResourceDictionary? _themeDictionary;
     private bool _initialized;
@@ -178,6 +184,12 @@ public sealed class ThemeService : IDisposable
             Add("DisabledTextBrush", grayText);
             Add("DisabledBackgroundBrush", control);
             Add("EmptyBrush", windowText);
+            var windowColor = window is SolidColorBrush solidWindow ? solidWindow.Color : Colors.Black;
+            Add("OverlayScrimBrush", CreateBrush(200, windowColor.R, windowColor.G, windowColor.B));
+            Add("BusyTrackBrush", control);
+            Add("OfflineBrush", grayText);
+            Add("QrCardSurfaceBrush", QrCardSurface);
+            Add("QrCardTextBrush", QrCardText);
             SetSystemColorResources(resources, window, windowText, control, controlText, highlight, highlightText, grayText);
             return resources;
         }
@@ -206,6 +218,9 @@ public sealed class ThemeService : IDisposable
         var buttonPressed = light ? CreateBrush(225, 233, 243) : CreateBrush(50, 66, 84);
         var disabledText = light ? CreateBrush(102, 116, 133) : CreateBrush(142, 153, 167);
         var disabledBackground = light ? CreateBrush(241, 244, 248) : CreateBrush(38, 47, 59);
+        var overlayScrim = light ? CreateBrush(120, 15, 23, 42) : CreateBrush(150, 0, 0, 0);
+        var busyTrack = light ? CreateBrush(226, 232, 240) : CreateBrush(51, 65, 85);
+        var offline = light ? CreateBrush(107, 114, 128) : CreateBrush(156, 163, 175);
 
         Add("AppBackgroundBrush", appBackground);
         Add("SurfaceBrush", surface);
@@ -234,6 +249,11 @@ public sealed class ThemeService : IDisposable
         Add("DisabledTextBrush", disabledText);
         Add("DisabledBackgroundBrush", disabledBackground);
         Add("EmptyBrush", muted);
+        Add("OverlayScrimBrush", overlayScrim);
+        Add("BusyTrackBrush", busyTrack);
+        Add("OfflineBrush", offline);
+        Add("QrCardSurfaceBrush", QrCardSurface);
+        Add("QrCardTextBrush", QrCardText);
         SetSystemColorResources(resources, surface, text, surface, text, selection, selectionText, disabledText);
         return resources;
     }
@@ -353,9 +373,12 @@ public sealed class ThemeService : IDisposable
         resources[SystemColors.InfoTextBrushKey] = windowText;
     }
 
-    private static SolidColorBrush CreateBrush(byte red, byte green, byte blue)
+    private static SolidColorBrush CreateBrush(byte red, byte green, byte blue) =>
+        CreateBrush(255, red, green, blue);
+
+    private static SolidColorBrush CreateBrush(byte alpha, byte red, byte green, byte blue)
     {
-        var brush = new SolidColorBrush(Color.FromRgb(red, green, blue));
+        var brush = new SolidColorBrush(Color.FromArgb(alpha, red, green, blue));
         brush.Freeze();
         return brush;
     }

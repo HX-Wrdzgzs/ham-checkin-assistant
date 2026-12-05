@@ -35,11 +35,11 @@
 
 ## 3. 字体、密度、网格与窗口尺寸
 
-- **[PROPOSED] 字体：** 首选 Segoe UI；中文回退使用 Windows 中文 UI 字体（例如 Microsoft YaHei UI），不依赖可变字体安装。正文 13–14 pt；表格 / 次级信息不低于 12 pt；输入 18–20 pt；标题建议 22 / 18 pt 两级。最终字号需实机字体缩放测试。
-- **[USER_APPROVED] 主界面字重：** 用户于 2026-11-21 要求整个界面加粗；主窗口根节点继承 `FontWeight="SemiBold"`（`MainWindow.xaml:14`），现有显式 SemiBold/Bold 保留。本机 Microsoft YaHei UI 仅有 Regular/Bold/Light，`Medium` 无法形成可见加粗，故不使用 Medium；字体家族与字号不因此改变。真实 DPI / 字体缩放矩阵仍待验。
+- **[USER_APPROVED] 字体：** 全软件统一使用 `Microsoft YaHei`，不依赖可变字体安装。正文 13–14 pt；表格 / 次级信息不低于 12 pt；输入 18–20 pt；标题建议 22 / 18 pt 两级。最终字号需实机字体缩放测试。
+- **[USER_APPROVED] 主界面字重：** 用户于 2026-11-21 要求整个界面加粗；主窗口根节点继承 `FontWeight="SemiBold"`（`MainWindow.xaml:14`），现有显式 SemiBold/Bold 保留；字体族按本节统一使用 `Microsoft YaHei`。真实 DPI / 字体缩放矩阵仍待验。
 - **[PROPOSED] 网格：** 8 px 基础节奏；主区外边距 16 px；区块间距 8 / 12 px；表格行高 36–40 px、表头 36 px；按钮与输入触控目标至少 36 px。紧凑 / 舒适密度切换不在本候选默认范围，待真实需求确认。
 - **[PROPOSED] 对齐：** 序号、功率、时间等数字列对齐并尽可能等宽；中英数、呼号混排可读；长文本可以视觉省略，但详情和焦点路径可读全文，不静默丢弃原文。
-- **[PROPOSED] 控件：** 保留标准窗口标题栏与按钮；小圆角 4–6 px、细边框、无重阴影 / 玻璃 / 渐变；使用可缩放单色矢量或系统 glyph，并保留可见文字。
+- **[USER_APPROVED] 控件：** 保留标准窗口标题栏与按钮；共享按钮、导航项与输入框使用统一 5 px 圆角、细边框，无重阴影 / 玻璃 / 渐变；使用可缩放单色矢量或系统 glyph，并保留可见文字。
 - **[CURRENT STATIC FACT]** 当前主窗标准窗口最低尺寸 800×600，QuickWindow 最低尺寸 420×190；**[PROPOSED]** 候选布局保持可操作基线，但尺寸需在 DPI / 混合屏实测，不以固定像素替代 WPF 缩放。
 
 ## 4. 组件和交互规范

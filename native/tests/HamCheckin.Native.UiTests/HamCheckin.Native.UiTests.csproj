@@ -20,4 +20,9 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="..\..\src\HamCheckin.Native.App\HamCheckin.Native.App.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="..\..\src\HamCheckin.Native.App\HamCheckin.Native.App.csproj"
+          Link="VersionAuthority\HamCheckin.Native.App.csproj"
+          CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

@@ -1,6 +1,6 @@
 # 决策记录
 
-更新日期：2026-11-15。这里只记录用户明确决定或审计/源码证据能支持的边界；未决事项见末节，不在本文件中替用户补做架构决定。
+更新日期：2026-11-29。这里只记录用户明确决定或审计/源码证据能支持的边界；未决事项见末节，不在本文件中替用户补做架构决定。
 
 | ID | 决策 | 状态 | 依据 | 影响 |
 | --- | --- | --- | --- | --- |
@@ -14,16 +14,21 @@
 | DEC-008 | Phase 2 UI 方向：用户确认七项设计选择均为 A。 | 用户已确认的Phase2设计决策 | 用户原话“全部A 然后继续”（2026-11-14）；[信息架构](UI_INFORMATION_ARCHITECTURE.md)第 6 节、[设计规范](UI_DESIGN_SPEC.md)第 8 节；快捷键静态来源 MainViewModel.cs:572、MainView.xaml.cs:262–265，QuickWindow 静态来源 QuickWindow.xaml:23。 | IA 与设计方向按 A 收敛：五个一级入口、右侧常驻详情 / 窄窗可折叠、默认置顶小窗且可关闭、新装默认 FollowSystem、#1769E0 品牌基线、保留现有快捷键并筛选现有字段。仅完成文档决策，不证明功能实现；UI 视觉 / 交互及 Windows、IME、DPI、高对比、色彩对比、快捷键接线 / 冲突、筛选性能均 NOT_VERIFIED。后续依赖、计划与安全范围见 DEC-009 / TODO。 |
 | DEC-009 | 继续完成项目目标并保留分项安全闸。 | 用户已明确授权（范围受限） | 用户本轮目标“继续任务直至全部完成”；中央任务[TODO.md](../TODO.md)；Phase0只读基线/功能清单。 | 可继续按TODO依赖、计划与测试闸推进本地C#/WPF源码工作及合成/隔离测试；本授权不替代具体任务依赖、计划/测试/安全闸，也不代表已实现或通过。联网restore/download/sync、生产数据库读写/迁移、真实桌面/外设验收仍分别需要安全门与另行授权；正式稳定发布/publish须另行授权；Git commit和Git push不在本授权内，二者各自均须单独授权；保护既有dirty工作与未跟踪路径，不覆盖或清理。 |
 | DEC-010 | 同名Excel目标：用户对所选路径授予显式覆盖授权，确认框默认 `MessageBoxResult.No`。 | 用户已确认（2026-11-14） | 用户选择“授权所选路径”；Microsoft [File.Replace](https://learn.microsoft.com/en-us/dotnet/api/system.io.file.replace?view=net-10.0)与Win32 [ReplaceFileW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-replacefilew)以路径为替换目标，不接收预期内容/hash/file-ID，故无内容/对象身份CAS。 | 确认提示明确说明提交时将替换所选路径的当前文件，即使确认后文件内容变化仍可能覆盖。该决定是路径级授权，不绑定内容或文件身份；未确认的现存目标不覆盖，竞争新建目标失败关闭。 |
+| DEC-011 | Native 场次删除须经不可撤销二次确认，默认按钮为“取消”；取消不改变 SQLite；只删除本地场次及签到，不修改外部 Excel；当前场次删除后切换/创建替代场次；手机收件运行或启停、待确认/审批中及同场 Excel 导出期间阻止删除。 | 用户任务合同；实现有本机自动化与构建证据 | 本次任务验收范围；源码见 [MainViewModel](../native/src/HamCheckin.Native.App/ViewModels/MainViewModel.cs#L547)、[确认流程](../native/src/HamCheckin.Native.App/Views/MainView.xaml.cs#L1187)，测试见 [Core](../native/tests/HamCheckin.Native.Tests/SessionDeleteCoreTests.cs) / [UI](../native/tests/HamCheckin.Native.UiTests/SessionDeleteUiTests.cs)。SDK 10.0.401 Release build 0 errors/50 warnings；`Category!=Hardware` Core 311 + UI 85 = 396/396 passed，0 failed/0 skipped；两项聚焦检查各 1 passed，日志见 [Native README](../native/README.md)。 | 不代表全面桌面 UI 验收；WPF视觉、真实 IME 与可访问性均 NOT_VERIFIED，广泛 UI 计划仍开放。 |
+
+| DEC-012 | Native前置合同：NAT-T004以逐状态SQLite/WAL/SHM/Journal和故障注入矩阵重启设计；ENG-004以旧构造器/fallback/UA/派生元数据/About一致性的兼容矩阵重启设计；ENG-005采用NuGet.org/PyPI、NuGet locked mode、SDK 10.0.401、Python 3.11/3.12哈希锁、Actions SHA人工审查升级、NuGet Audit及固定版pip-audit；LB-T03冲突拒绝并保留源；LB-T07显式旧源选择与只读预检合同；NAT-T018仅持久化既有快捷动作、保留Enter提交/Ctrl+E导出、不加快捷键、撤销仅回滚用户显式应用的呼号记忆/候选提示，不撤销普通手动输入或已提交记录。 | 用户已确认（2026-11-28；本合并记录仅NAT-T004完成本机合成验收，其余子项仍待各自实现/验收） | 用户逐项选择；NAT-T004验收范围见DEC-014及TODO，其余子项状态按TODO逐项记录。 | 仅NAT-T004完成所述本机合成验收，不代表其它子项、生产迁移/恢复或真实桌面验收完成；ENG-005网络restore/scan仍须另行授权。 |
+| DEC-013 | 专项操作授权：允许本地真实麦克风测试及下载/安装Windows SDK用于ABI头文件核验。 | 用户明确授权（2026-11-28；受限范围） | 用户在专项授权问题中选择“真实麦克风测试”和“下载/安装 Windows SDK”。 | 不含声音/语音语义审查、远端GitHub Actions、ENG-005联网restore/scan、生产数据、发布或更新安装；这些仍需单独授权。 |
+| DEC-014 | Native备份恢复合同：恢复只写入 `AppPaths.BackupRoot/native/restored` 独立副本，不覆盖/激活活动数据库；备份不加密、UI显示警告、无限保留且不自动删除。 | 用户明确决定（任务 #242）；NAT-T004本机合成验收完成 | 用户在 #242 确认的合同；`NativeBackupTests.cs:471-519`逐表定义/列/所有行值及submission_id/sequence对账，`:852-873`拒绝损坏/SHA失败，`:876-891`仅以 `BeforeSnapshot` 注入“disk-full”故障并证明不发布、留下unpublished staging，`:992-1009`占用目标保留sentinel；构建/Core/UI聚焦日志见[Native README](../native/README.md)。 | 仅代表NAT-T004合成隔离SQLite范围；不构成真实磁盘空间耗尽、生产灾难恢复、真实桌面UI/DPI/IME/读屏或设备验收。 |
 
 ## 尚待确认（不得默认为决定）
 
 | 主题 | 当前状态 | 依据/后续 |
 | --- | --- | --- |
 | 版本权威、1.0.20候选、分支1.0.5清单与远端稳定版本关系 | 待确认/远端未核验 | [问题索引](ISSUE_INVENTORY.md)、ENG-004/LB-T11；本次不查远端、不切发布指针。 |
-| 旧库完整字段/表映射、生产迁移及回滚、Native备份恢复合同 | 待确认/未完成 | NAT-T004..007、ENG-008/009、LB-T02..05；先隔离副本和测试。 |
+| 旧库完整字段/表映射、生产迁移/回滚与灾难恢复保证 | 部分已核验；剩余事项未验收 | NAT-T004仅在合成隔离SQLite范围完成本机备份/恢复验收；NAT-T005/006/007、真实历史库迁移与生产恢复仍未验收。参见[DEC-014](DECISIONS.md)、[TODO](../TODO.md)与[Native证据](../native/README.md)。 |
 | 同名Excel输出授权与失败恢复 | 路径级授权已确认（DEC-010）；失败恢复仍待验收 | [问题索引](ISSUE_INVENTORY.md)、NAT-T002/T003、ENG-010/012。 |
 | QTH详细包来源、MIIT真实全量同步和外部数据许可 | 待确认/部分实现 | NAT-T012/T013、PLAN-P3-CATALOG；网络操作需另行授权。 |
 | 角色模型、QSO/ADIF、新增业务字段 | 未确认 | 无足够源码/用户证据，不列为当前产品范围。 |
-| 备份保留/加密与灾难恢复保证 | 未确认 | 当前迁移前只读备份描述不证明完整恢复验收。 |
+| 备份保留/加密策略与灾难恢复保证 | 策略已确认；生产灾难恢复保证未验收 | 用户已确认：备份不加密、UI警告、无限保留且不自动删除（DEC-014）；NAT-T004仅合成隔离SQLite本机验收，生产恢复演练仍未完成。 |
 
 修改本记录前，核对[项目上下文](PROJECT_CONTEXT.md)和原始证据；新记录须给出来源、状态和对当前行为的影响。

@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using HamCheckin.Native.App.Infrastructure;
 using HamCheckin.Native.App.ViewModels;
 using HamCheckin.Native.Core;
 
@@ -15,14 +16,51 @@ namespace HamCheckin.Native.App.Views;
 /// </summary>
 internal static class PreviewRenderer
 {
+    private static readonly EffectiveTheme[] BaselineThemes =
+    [
+        EffectiveTheme.Light,
+        EffectiveTheme.Dark,
+        EffectiveTheme.HighContrast
+    ];
+
     public static void RenderSet(string outputDirectory)
     {
         Directory.CreateDirectory(outputDirectory);
         var viewModel = MainViewModel.CreatePreview();
         viewModel.AnimationsEnabled = false;
         viewModel.SetInputText("BA4RLL 1907 NJQX 4.2M 25W");
+
+        // 既有扁平输出保持当前系统主题和原文件名，发布/验收脚本可继续沿用。
+        RenderThemeSet(outputDirectory, viewModel);
+
+        // P5 视觉基线：同一组真实控件再分别渲染浅色、深色和高对比（SystemColors）分支。
+        // 必须复用应用已初始化的主题服务：另建实例会把字典插入索引 0，被应用的
+        // 主题字典按 WPF 合并字典优先级遮蔽，渲染结果与当前系统主题相同。
+        if (Application.Current is not App app || app.Themes is not { } themeService)
+        {
+            throw new InvalidOperationException("效果图渲染需要已初始化的应用主题服务。");
+        }
+
+        foreach (var theme in BaselineThemes)
+        {
+            themeService.ApplyEffectiveTheme(theme);
+            RenderThemeSet(Path.Combine(outputDirectory, theme.ToString()), viewModel);
+        }
+    }
+
+    public static void Render(string outputPath, int width = 1440, int height = 900)
+    {
+        var viewModel = MainViewModel.CreatePreview();
+        viewModel.AnimationsEnabled = false;
+        viewModel.SetInputText("BA4RLL 1907 NJQX 4.2M 25W");
+        RenderMain(outputPath, viewModel, "Quick", width, height);
+    }
+
+    private static void RenderThemeSet(string outputDirectory, MainViewModel viewModel)
+    {
         RenderMain(Path.Combine(outputDirectory, "01-快速点名-1440x900.png"), viewModel, "Quick", 1440, 900);
         RenderMain(Path.Combine(outputDirectory, "02-快速点名-800x600.png"), viewModel, "Quick", 800, 600);
+        RenderMain(Path.Combine(outputDirectory, "02b-本场记录.png"), viewModel, "Records", 1180, 760);
         RenderQuickWindow(Path.Combine(outputDirectory, "03-独立快速小窗.png"), viewModel, 560, 280);
         RenderQuickWindow(Path.Combine(outputDirectory, "03b-独立快速小窗-最小尺寸.png"), viewModel, 420, 190);
         RenderFieldEditor(Path.Combine(outputDirectory, "04-QTH字段编辑-未识别修正.png"), viewModel);
@@ -36,14 +74,6 @@ internal static class PreviewRenderer
         RenderAbout(Path.Combine(outputDirectory, "08-关于-版本-更新.png"));
         RenderSessionEditor(Path.Combine(outputDirectory, "09-编辑场次信息-修正版.png"));
         RenderRecordingPage(Path.Combine(outputDirectory, "10-录屏与麦克风.png"), viewModel);
-    }
-
-    public static void Render(string outputPath, int width = 1440, int height = 900)
-    {
-        var viewModel = MainViewModel.CreatePreview();
-        viewModel.AnimationsEnabled = false;
-        viewModel.SetInputText("BA4RLL 1907 NJQX 4.2M 25W");
-        RenderMain(outputPath, viewModel, "Quick", width, height);
     }
 
     private static void RenderMain(string outputPath, MainViewModel viewModel,

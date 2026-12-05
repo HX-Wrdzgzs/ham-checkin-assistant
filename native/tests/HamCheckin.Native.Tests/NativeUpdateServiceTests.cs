@@ -10,6 +10,31 @@ namespace HamCheckin.Native.Tests;
 public sealed class NativeUpdateServiceTests
 {
     [Fact]
+    public async Task CheckWithoutCurrentVersionUsesNativeVersionAndSendsUserAgent()
+    {
+        Assert.NotNull(typeof(NativeUpdateService).GetConstructor(Type.EmptyTypes));
+
+        var version = NativeVersion.Current;
+        var sha = new string('a', 64);
+        var handler = new FixtureHandler(request => request.RequestUri!.AbsoluteUri switch
+        {
+            NativeVersion.StableApiUrl => new HttpResponseMessage(HttpStatusCode.Forbidden),
+            NativeVersion.StableManifestUrl => Json(
+                $"{{\"version\":\"{version}\",\"tag_name\":\"v{version}\",\"download_url\":\"https://github.com/HX-Wrdzgzs/ham-checkin-assistant/releases/download/v{version}/HAM.exe\",\"sha256\":\"{sha}\",\"release_notes\":\"\"}}"),
+            _ => new HttpResponseMessage(HttpStatusCode.NotFound)
+        });
+        using var client = new HttpClient(handler);
+        var service = new NativeUpdateService(client);
+
+        var release = await service.CheckAsync();
+
+        Assert.Null(release);
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.All(handler.UserAgents, userAgent =>
+            Assert.Equal($"ham-checkin-assistant/{version}", userAgent));
+    }
+
+    [Fact]
     public async Task CheckReadsReleaseAndChecksumAndComparesNativeVersion()
     {
         var exe = Encoding.UTF8.GetBytes("native-1.0.1-exe");
@@ -121,12 +146,14 @@ public sealed class NativeUpdateServiceTests
         : HttpMessageHandler
     {
         public List<string> Requests { get; } = new();
+        public List<string> UserAgents { get; } = new();
 
         protected override Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             Requests.Add(request.RequestUri!.AbsoluteUri);
+            UserAgents.Add(request.Headers.UserAgent.ToString());
             return Task.FromResult(responder(request));
         }
     }

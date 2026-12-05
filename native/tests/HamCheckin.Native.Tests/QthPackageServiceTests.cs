@@ -73,6 +73,32 @@ public sealed class QthPackageServiceTests : IAsyncLifetime
             node => node.Name == "深圳市" && node.Status == "未下载");
     }
 
+    [Fact]
+    public async Task MissingQthPlacesTableThrowsSqliteException()
+    {
+        var path = Path.Combine(_root, "qth_places.db");
+        await using (var connection = new SqliteConnection($"Data Source={path}"))
+        {
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = "CREATE TABLE unrelated(value TEXT);";
+            await command.ExecuteNonQueryAsync();
+        }
+
+        await Assert.ThrowsAnyAsync<SqliteException>(() =>
+            QthPackageService.LoadInstalledTreeAsync(_root));
+    }
+
+    [Fact]
+    public async Task CorruptQthDatabaseThrowsSqliteException()
+    {
+        var path = Path.Combine(_root, "qth_places.db");
+        await File.WriteAllBytesAsync(path, "not a sqlite database"u8.ToArray());
+
+        await Assert.ThrowsAnyAsync<SqliteException>(() =>
+            QthPackageService.LoadInstalledTreeAsync(_root));
+    }
+
     public Task DisposeAsync()
     {
         SqliteConnection.ClearAllPools();

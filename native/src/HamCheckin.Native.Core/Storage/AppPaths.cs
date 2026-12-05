@@ -30,6 +30,8 @@ public static class AppPaths
 
     public static string DataRoot => Path.Combine(Root, "data");
     public static string BackupRoot => Path.Combine(Root, "backup");
+    public static string NativeBackupRoot => Path.Combine(BackupRoot, "native");
+    public static string NativeRestoredRoot => Path.Combine(NativeBackupRoot, "restored");
     public static string LogRoot => Path.Combine(Root, "logs");
     public static string CacheRoot => Path.Combine(Root, "cache");
     public static string QthPackageRoot => Path.Combine(DataRoot, "qth_packages");
