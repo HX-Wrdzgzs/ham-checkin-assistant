@@ -1,0 +1,46 @@
+HAM 点名助手 v1.0.22
+发布日期：2026-12-05 · 木东科技 震撼人心
+
+完整用户手册（含界面/安装截图）：
+https://github.com/HX-Wrdzgzs/ham-checkin-assistant/blob/main/docs/USER-MANUAL.md
+
+下载
+- HAM-Setup.exe（推荐，每用户安装）：
+  https://github.com/HX-Wrdzgzs/ham-checkin-assistant/releases/download/v1.0.22/HAM-Setup.exe
+- HAM.exe（便携/自动更新）：
+  https://github.com/HX-Wrdzgzs/ham-checkin-assistant/releases/download/v1.0.22/HAM.exe
+- SHA256SUMS.txt：
+  https://github.com/HX-Wrdzgzs/ham-checkin-assistant/releases/download/v1.0.22/SHA256SUMS.txt
+
+本次更新
+- 全量 Native WPF UI 重写：六页拆分、主窗/快速小窗/对话框统一主题与状态；三主题 + 高对比；Empty/Loading/Offline/Error 接入。
+- 快捷键持久化与建议撤销：手势规范化、作用域冲突、启动加载后注册、注册→保存→提交失败回滚；QTH/呼号建议可撤销，不影响手动输入和已提交记录。
+- 本场记录分页：RecordEntries/RecordTotal、加载更多、跳到最早；301/5001 条重启/切场可定位最早记录，编辑/导出一致。
+- 导出截断修复：不再受 5000 条上限，5000/5001/10000/10001 合成数据行数对账通过。
+- 资料库状态可见：busy/cancelling/failed/未配置、坏 QTH 库保留旧树、明确“仅本地刷新”。
+- 迁移安全：目录句柄锚定备份、按原句柄清理；空 allowlist 预检零源 I/O，明确 BlockedUnsupportedPlatform / NotChecked / NotRead。
+- 品牌与致谢：关于窗口“木东科技 震撼人心”，贡献者 BD4RFG；安装器内置 27 条轮播 Tips。
+- 安装体验：安装加载页无上一步/下一步，只有“开始安装 + 取消”；实际安装页只有取消。
+
+安装
+1. 下载 HAM-Setup.exe，双击。
+2. 如出现 SmartScreen“未知发布者”，选择“更多信息 → 仍要运行”。安装包未签名，SHA-256 只证明完整性，不等同代码签名。
+3. 默认安装到 %LOCALAPPDATA%\Programs\HAM点名助手，无需管理员权限。
+4. 安装加载页轮播 Tips；点“开始安装”，等待完成。
+5. 卸载不删除 %LOCALAPPDATA%\HAM点名助手 中的数据库、配置、备份和日志。
+
+自动更新
+“关于 / 检查更新”通过 GitHub Release 检查版本；发现新版本时下载 HAM.exe 并校验 SHA-256。安装包用于首次安装/修复；自动更新仍更新应用本体。当前无代码签名、旧 EXE 回滚或安装器握手。
+
+已知限制
+- 安装包未签名，SmartScreen 可能提示未知发布者。
+- 真实桌面、100–200% DPI、多屏/混合 DPI、真实 IME、Narrator/读屏、真实手机内网、录屏/麦克风尚未由开发端完成验收。
+- 旧库公共迁移 allowlist 仍为空：预检 fail-closed，不读取源库；生产迁移未开放。
+- Release CI 的桌面依赖 UI testhost 为非阻断；Core/Python 为阻断门禁。
+
+致谢
+- 木东科技：倾情赞助与不可估量的精神支持。
+- BD4RFG：贡献者名单。
+- BA4THG（HX-Wrdzgzs）：开发与维护。
+
+本软件没有 Bug，只有尚未写入文档的特性。

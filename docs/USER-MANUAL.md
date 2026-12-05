@@ -29,6 +29,54 @@
 
 ---
 
+## 界面截图
+
+以下为 v1.0.22 **真实桌面截图**（隔离数据根、合成记录；真实主题/DPI/字体/读屏仍以本机验收为准）。
+
+### 安装器
+
+![安装加载页 · 木东科技 震撼人心](screenshots/installer-tips.png)
+
+*安装加载页：只有“开始安装/取消”，没有上一步/下一步；Tips 轮播、假进度条。*
+
+![选择目标位置](screenshots/installer-selectdir.png)
+
+*选择目标位置：每用户安装到 LocalAppData，Next 正常显示。*
+
+### 快速点名（浅色）
+
+![快速点名 · 浅色](screenshots/quick-light.png)
+
+### 本场记录（浅色）
+
+![本场记录 · 浅色](screenshots/records-light.png)
+
+### 资料库（浅色）
+
+![资料库 · 浅色](screenshots/catalog-light.png)
+
+### 设置 / 快捷键（浅色）
+
+![设置 · 浅色](screenshots/settings-light.png)
+
+### 关于（1.0.22，含品牌与贡献者）
+
+![关于 · 木东科技 震撼人心](screenshots/about-brand.png)
+
+### 快速小窗（浅色）
+
+![快速小窗 · 浅色](screenshots/quickwindow-light.png)
+
+### 深色主题
+
+![快速点名 · 深色](screenshots/quick-dark.png)
+
+![本场记录 · 深色](screenshots/records-dark.png)
+
+![设置 · 深色](screenshots/settings-dark.png)
+
+---
+
 ## 1. 安装与卸载
 
 ### 1.1 系统要求

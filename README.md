@@ -5,6 +5,8 @@
 **当前版本：1.0.22** · [下载安装包 HAM-Setup.exe](https://github.com/HX-Wrdzgzs/ham-checkin-assistant/releases/download/v1.0.22/HAM-Setup.exe) · [GitHub Release](https://github.com/HX-Wrdzgzs/ham-checkin-assistant/releases/tag/v1.0.22) · [完整用户手册](docs/USER-MANUAL.md)
 
 > 源码版本和 Release 存在，不代表真实桌面、DPI、IME、读屏、现场设备或生产库迁移已经验收；这些项目仍需在目标机器上完成。安装包当前未签名，Windows 可能提示“未知发布者”。
+>
+> 图文版用户手册（含 11 张界面/安装截图）：[docs/USER-MANUAL.md](docs/USER-MANUAL.md)
 
 ## 快速开始
 
