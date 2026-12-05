@@ -180,8 +180,13 @@ class TestUndo(unittest.TestCase):
             incremental = svc.repo.get_station("BG4TKI")
             svc.repo.rebuild_all_stations()
             rebuilt = svc.repo.get_station("BG4TKI")
-            self.assertEqual(incremental, rebuilt,
-                             "增量维护与全量重建结果必须一致")
+            # updated_at 是写入时刻，增量维护与全量重建可能跨秒；
+            # 本用例校验的是投影内容一致，不应把时钟差当成回归。
+            self.assertEqual(
+                {k: v for k, v in incremental.items() if k != "updated_at"},
+                {k: v for k, v in rebuilt.items() if k != "updated_at"},
+                "增量维护与全量重建结果必须一致（updated_at 允许时钟差）",
+            )
         finally:
             svc.close()
 
