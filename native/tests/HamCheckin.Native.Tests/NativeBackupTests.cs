@@ -1037,7 +1037,8 @@ public sealed class NativeBackupTests
         var start = new ProcessStartInfo(powerShell)
         {
             UseShellExecute = false,
-            CreateNoWindow = true
+            CreateNoWindow = true,
+            RedirectStandardError = true
         };
         start.ArgumentList.Add("-NoProfile");
         start.ArgumentList.Add("-NonInteractive");
@@ -1045,10 +1046,29 @@ public sealed class NativeBackupTests
         start.ArgumentList.Add(encodedScript);
         using var process = Process.Start(start)
             ?? throw new InvalidOperationException("Could not start lock-holder process.");
+        var stderr = process.StandardError.ReadToEndAsync();
 
         try
         {
-            Assert.True(ready.WaitOne(TimeSpan.FromSeconds(15)), "Child process did not acquire the file lock.");
+            // 就绪信号在取得文件锁之后才发出；冷启动的 PowerShell 在
+            // 负载较高的 CI 机器上可能远超 15 秒，因此给足启动预算，
+            // 并在子进程提前退出时立即带出 stderr 而不是干等超时。
+            var readyTimeout = TimeSpan.FromSeconds(60);
+            var readyWatch = Stopwatch.StartNew();
+            while (!ready.WaitOne(TimeSpan.FromMilliseconds(250)))
+            {
+                if (process.HasExited)
+                {
+                    throw new InvalidOperationException(
+                        $"Lock-holder process exited before acquiring the lock " +
+                        $"(exit code {process.ExitCode}): {await stderr}");
+                }
+
+                Assert.True(
+                    readyWatch.Elapsed < readyTimeout,
+                    "Child process did not acquire the file lock within 60 seconds.");
+            }
+
             var failure = await Assert.ThrowsAsync<IOException>(() =>
                 fixture.Service.CreateBackupAsync(Guid.NewGuid()));
             Assert.Contains("跨进程备份发布锁", failure.Message);
@@ -1057,10 +1077,10 @@ public sealed class NativeBackupTests
         finally
         {
             release.Set();
-            if (!process.WaitForExit(10_000))
+            if (!process.WaitForExit(20_000))
             {
                 process.Kill(entireProcessTree: true);
-                await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+                await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
             }
         }
 

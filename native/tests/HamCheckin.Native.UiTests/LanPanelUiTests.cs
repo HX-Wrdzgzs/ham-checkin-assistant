@@ -786,8 +786,10 @@ public sealed class LanPanelUiTests
                 Assert.Equal(Visibility.Visible, ((Grid)view.FindName("LanPage")!).Visibility);
                 Assert.True(lanNav.IsChecked);
 
-                window.Width = 1_440;
-                window.UpdateLayout();
+                // CI 桌面可能窄于 1440，Window.Width 会被桌面钳制，MainView
+                // 的 ActualWidth 随之不变。直接设置内容宽度，让 compact 判定
+                // 只依赖本视图的布局结果，而不依赖宿主屏幕宽度。
+                view.Width = 1_440;
                 view.UpdateLayout();
                 Assert.Equal(Visibility.Visible, lanLabel.Visibility);
             }
