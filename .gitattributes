@@ -1,0 +1,3 @@
+# GitHub language statistics describe the current C#/.NET WPF product.
+# Python files are retained for legacy compatibility, tests and release tooling.
+*.py -linguist-detectable
