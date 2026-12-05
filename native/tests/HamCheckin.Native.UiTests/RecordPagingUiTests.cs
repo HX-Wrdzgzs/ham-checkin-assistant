@@ -605,6 +605,275 @@ public sealed class RecordPagingUiTests
     }
 
     [Fact]
+    public async Task SubmitDuringStalePageApplyKeepsRowAndTotal()
+    {
+        var root = CreateRoot();
+        var previousNetworkMode = RuntimeOptions.DisableNetwork;
+        MainViewModel? viewModel = null;
+        var applyEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var applyGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            RuntimeOptions.Configure(disableNetwork: true);
+            var store = await CreateStoreAsync(Path.Combine(root, "data", "ham_checkin_native.db"));
+            var session = await store.GetOrCreateFirstSessionAsync(new DateOnly(2026, 12, 4));
+            await SeedAsync(store, session, 301);
+            viewModel = CreateViewModel(root, store);
+            await viewModel.InitializeAsync();
+            await AwaitStartupAsync(viewModel);
+            Assert.Equal(301, viewModel.RecordTotal);
+
+            // 页快照已读回(301..102)但应用挂起；此时本地提交第 302 条，再放行旧页。
+            viewModel.RecordsApplyGateForTesting = async sessionId =>
+            {
+                if (sessionId != session.Id)
+                {
+                    return;
+                }
+                applyEntered.TrySetResult();
+                await applyGate.Task;
+            };
+            var staleApply = viewModel.SelectSessionAsync(session.Id);
+            await applyEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            viewModel.SetInputText("BA4ZZZ NJXW R6 5W");
+            await viewModel.SubmitForTestingAsync();
+            var submitted = viewModel.RecordEntries[0];
+            Assert.Equal(302, submitted.SequenceNo);
+            Assert.Equal(302, viewModel.RecordTotal);
+
+            viewModel.RecordsApplyGateForTesting = null;
+            applyGate.SetResult();
+            await staleApply.WaitAsync(TimeSpan.FromSeconds(30));
+
+            Assert.Equal(302, viewModel.RecordTotal);
+            Assert.Equal(submitted.Id, viewModel.RecordEntries[0].Id);
+            Assert.Single(viewModel.RecordEntries, row => row.Id == submitted.Id);
+            Assert.Equal(302, await store.CountCheckinsAsync(session.Id));
+
+            var guard = 0;
+            while (viewModel.CanLoadMoreRecords && guard++ < 10)
+            {
+                await viewModel.LoadMoreRecordsAsync();
+            }
+            Assert.Equal(302, viewModel.RecordEntries.Count);
+            Assert.Equal(302, viewModel.RecordTotal);
+            Assert.Equal(
+                Enumerable.Range(1, 302).Reverse(),
+                viewModel.RecordEntries.Select(static row => row.SequenceNo));
+        }
+        finally
+        {
+            if (viewModel is not null)
+            {
+                viewModel.RecordsApplyGateForTesting = null;
+            }
+            applyGate.TrySetResult();
+            await DisposeAsync(viewModel);
+            ResetRuntime(previousNetworkMode);
+            Cleanup(root);
+        }
+    }
+
+    [Fact]
+    public async Task PageReadAfterSubmitKeepsSingleRowAndTotal()
+    {
+        var root = CreateRoot();
+        var previousNetworkMode = RuntimeOptions.DisableNetwork;
+        MainViewModel? viewModel = null;
+        var applyEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var applyGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            RuntimeOptions.Configure(disableNetwork: true);
+            var store = await CreateStoreAsync(Path.Combine(root, "data", "ham_checkin_native.db"));
+            var session = await store.GetOrCreateFirstSessionAsync(new DateOnly(2026, 12, 4));
+            await SeedAsync(store, session, 301);
+            viewModel = CreateViewModel(root, store);
+            await viewModel.InitializeAsync();
+            await AwaitStartupAsync(viewModel);
+
+            // 反向顺序：先提交第 302 条，页读取在其后开始（页已含它），应用再挂起。
+            viewModel.SetInputText("BA4ZZZ NJXW R6 5W");
+            await viewModel.SubmitForTestingAsync();
+            var submitted = viewModel.RecordEntries[0];
+            Assert.Equal(302, submitted.SequenceNo);
+            Assert.Equal(302, viewModel.RecordTotal);
+
+            viewModel.RecordsApplyGateForTesting = async sessionId =>
+            {
+                if (sessionId != session.Id)
+                {
+                    return;
+                }
+                applyEntered.TrySetResult();
+                await applyGate.Task;
+            };
+            var apply = viewModel.SelectSessionAsync(session.Id);
+            await applyEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            viewModel.RecordsApplyGateForTesting = null;
+            applyGate.SetResult();
+            await apply.WaitAsync(TimeSpan.FromSeconds(30));
+
+            Assert.Equal(302, viewModel.RecordTotal);
+            Assert.Equal(submitted.Id, viewModel.RecordEntries[0].Id);
+            Assert.Single(viewModel.RecordEntries, row => row.Id == submitted.Id);
+            Assert.Equal(200, viewModel.RecordEntries.Count);
+            Assert.Equal(302, await store.CountCheckinsAsync(session.Id));
+
+            var guard = 0;
+            while (viewModel.CanLoadMoreRecords && guard++ < 10)
+            {
+                await viewModel.LoadMoreRecordsAsync();
+            }
+            Assert.Equal(302, viewModel.RecordEntries.Count);
+            Assert.Equal(302, viewModel.RecordTotal);
+        }
+        finally
+        {
+            if (viewModel is not null)
+            {
+                viewModel.RecordsApplyGateForTesting = null;
+            }
+            applyGate.TrySetResult();
+            await DisposeAsync(viewModel);
+            ResetRuntime(previousNetworkMode);
+            Cleanup(root);
+        }
+    }
+
+    [Fact]
+    public async Task RefreshDuringStalePageApplyKeepsSubmittedRow()
+    {
+        var root = CreateRoot();
+        var previousNetworkMode = RuntimeOptions.DisableNetwork;
+        MainViewModel? viewModel = null;
+        var applyEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var applyGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            RuntimeOptions.Configure(disableNetwork: true);
+            var store = await CreateStoreAsync(Path.Combine(root, "data", "ham_checkin_native.db"));
+            var session = await store.GetOrCreateFirstSessionAsync(new DateOnly(2026, 12, 4));
+            await SeedAsync(store, session, 301);
+            viewModel = CreateViewModel(root, store);
+            await viewModel.InitializeAsync();
+            await AwaitStartupAsync(viewModel);
+            var approvalAnchor = viewModel.RecordEntries[0];
+
+            // 刷新页快照(301..102)已读回但应用挂起；本地提交第 302 条后再放行。
+            viewModel.RecordsApplyGateForTesting = async sessionId =>
+            {
+                if (sessionId != session.Id)
+                {
+                    return;
+                }
+                applyEntered.TrySetResult();
+                await applyGate.Task;
+            };
+            var refresh = viewModel.RefreshAfterLanApprovalAsync(
+                new LanApprovalResult(LanApprovalStatus.Approved, null, approvalAnchor));
+            await applyEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            viewModel.SetInputText("BA4ZZZ NJXW R6 5W");
+            await viewModel.SubmitForTestingAsync();
+            var submitted = viewModel.RecordEntries[0];
+            Assert.Equal(302, submitted.SequenceNo);
+
+            viewModel.RecordsApplyGateForTesting = null;
+            applyGate.SetResult();
+            await refresh.WaitAsync(TimeSpan.FromSeconds(30));
+
+            Assert.Equal(302, viewModel.RecordTotal);
+            Assert.Equal(submitted.Id, viewModel.RecordEntries[0].Id);
+            Assert.Single(viewModel.RecordEntries, row => row.Id == submitted.Id);
+            Assert.Equal(302, await store.CountCheckinsAsync(session.Id));
+
+            var guard = 0;
+            while (viewModel.CanLoadMoreRecords && guard++ < 10)
+            {
+                await viewModel.LoadMoreRecordsAsync();
+            }
+            Assert.Equal(302, viewModel.RecordEntries.Count);
+            Assert.Equal(302, viewModel.RecordTotal);
+        }
+        finally
+        {
+            if (viewModel is not null)
+            {
+                viewModel.RecordsApplyGateForTesting = null;
+            }
+            applyGate.TrySetResult();
+            await DisposeAsync(viewModel);
+            ResetRuntime(previousNetworkMode);
+            Cleanup(root);
+        }
+    }
+
+    [Fact]
+    public async Task SwitchingSessionDropsPendingRowFromPreviousSession()
+    {
+        var root = CreateRoot();
+        var previousNetworkMode = RuntimeOptions.DisableNetwork;
+        MainViewModel? viewModel = null;
+        var submitEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var submitGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            RuntimeOptions.Configure(disableNetwork: true);
+            var store = await CreateStoreAsync(Path.Combine(root, "data", "ham_checkin_native.db"));
+            var first = await store.GetOrCreateFirstSessionAsync(new DateOnly(2026, 12, 4));
+            await SeedAsync(store, first, 301);
+            var second = await store.CreateSessionAsync("切换目标", "2026-12-05");
+            await SeedAsync(store, second, 3);
+            viewModel = CreateViewModel(root, store);
+            await viewModel.InitializeAsync();
+            await AwaitStartupAsync(viewModel);
+
+            // 第一场提交已落库但列表更新挂起；随后切到第二场，旧 pending 不得污染。
+            viewModel.SubmitAfterSaveGateForTesting = async () =>
+            {
+                submitEntered.TrySetResult();
+                await submitGate.Task;
+            };
+            viewModel.SetInputText("BA4ZZZ NJXW R6 5W");
+            var submit = viewModel.SubmitForTestingAsync();
+            await submitEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            await viewModel.SelectSessionAsync(second.Id);
+            Assert.Equal(second.Id, (await viewModel.GetSessionAsync())!.Id);
+            Assert.Equal(3, viewModel.RecordTotal);
+            Assert.All(viewModel.RecordEntries, row => Assert.Equal(second.Id, row.SessionId));
+
+            viewModel.SubmitAfterSaveGateForTesting = null;
+            submitGate.SetResult();
+            await submit.WaitAsync(TimeSpan.FromSeconds(30));
+
+            Assert.Equal(3, viewModel.RecordTotal);
+            Assert.Equal(ThreeNewestFirst, viewModel.RecordEntries.Select(static row => row.SequenceNo));
+            Assert.All(viewModel.RecordEntries, row => Assert.Equal(second.Id, row.SessionId));
+            Assert.Equal(302, await store.CountCheckinsAsync(first.Id));
+
+            // 回到第一场：页读取在提交之后，行自然在且不重复。
+            await viewModel.SelectSessionAsync(first.Id);
+            Assert.Equal(302, viewModel.RecordTotal);
+            Assert.Single(viewModel.RecordEntries, row => row.SequenceNo == 302);
+        }
+        finally
+        {
+            if (viewModel is not null)
+            {
+                viewModel.SubmitAfterSaveGateForTesting = null;
+            }
+            submitGate.TrySetResult();
+            await DisposeAsync(viewModel);
+            ResetRuntime(previousNetworkMode);
+            Cleanup(root);
+        }
+    }
+
+    [Fact]
     public async Task SwitchingSessionDiscardsStaleLoadMore()
     {
         var root = CreateRoot();

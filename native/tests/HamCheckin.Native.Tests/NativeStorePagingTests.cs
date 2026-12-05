@@ -114,6 +114,50 @@ public sealed class NativeStorePagingTests
         Assert.Equal(FiveRowNewestFirst, export.Select(static row => row.SequenceNo));
     }
 
+    [Fact]
+    public async Task CountAndPageKeepOneSnapshotWhenCommitLandsBetweenReads()
+    {
+        await using var fixture = await StoreFixture.CreateAsync();
+        var session = await fixture.Store.GetOrCreateFirstSessionAsync(new DateOnly(2026, 12, 4));
+        await SeedAsync(fixture.Store, session, 5);
+
+        SqliteConnection? writer = null;
+        try
+        {
+            // COUNT 已建立读快照后，用第二连接提交第 6 条；页读取必须仍停留在同一
+            // 快照。旧的两条连接各读各的实现会看到 Total=5、首页=6 条。
+            fixture.Store.AfterCountBeforePageSelectForTesting = async () =>
+            {
+                writer = new SqliteConnection($"Data Source={fixture.DatabasePath}");
+                await writer.OpenAsync();
+                await using var transaction = writer.BeginTransaction();
+                await InsertRawCheckinAsync(writer, transaction, session.Id, 6);
+                await transaction.CommitAsync();
+            };
+
+            var page = await fixture.Store.LoadCheckinsPageWithCountAsync(session.Id, null, 200);
+            Assert.Equal(5, page.Total);
+            Assert.Equal(5, page.Items.Count);
+            Assert.DoesNotContain(page.Items, static row => row.SequenceNo == 6);
+            Assert.Equal(
+                Enumerable.Range(1, 5).Reverse(),
+                page.Items.Select(static row => row.SequenceNo));
+        }
+        finally
+        {
+            fixture.Store.AfterCountBeforePageSelectForTesting = null;
+            if (writer is not null)
+            {
+                await writer.DisposeAsync();
+            }
+        }
+
+        var next = await fixture.Store.LoadCheckinsPageWithCountAsync(session.Id, null, 200);
+        Assert.Equal(6, next.Total);
+        Assert.Equal(6, next.Items.Count);
+        Assert.Equal(6, next.Items[0].SequenceNo);
+    }
+
     private static async Task SeedAsync(NativeStore store, SessionInfo session, int total)
     {
         var result = Parser.Parse("BA4AAA NJXW PD780 5W");
@@ -122,6 +166,29 @@ public sealed class NativeStorePagingTests
         {
             await store.AddCheckinAsync(session, result, $"paging-seed-{index:D5}");
         }
+    }
+
+    private static async Task InsertRawCheckinAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        long sessionId,
+        int sequenceNo)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            INSERT INTO checkins(
+                submission_id, session_id, sequence_no, checkin_time, callsign,
+                raw_input, created_at, updated_at)
+            VALUES($submission, $session, $sequence, $time, 'BA4RAW', $raw, $time, $time)
+            """;
+        var now = DateTime.UtcNow.ToString("O");
+        command.Parameters.AddWithValue("$submission", $"snapshot-writer-{Guid.NewGuid():N}");
+        command.Parameters.AddWithValue("$session", sessionId);
+        command.Parameters.AddWithValue("$sequence", sequenceNo);
+        command.Parameters.AddWithValue("$time", now);
+        command.Parameters.AddWithValue("$raw", "BA4RAW NJXW R6 5W");
+        await command.ExecuteNonQueryAsync();
     }
 
     private sealed class StoreFixture : IAsyncDisposable

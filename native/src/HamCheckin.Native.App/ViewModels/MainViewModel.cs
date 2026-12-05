@@ -102,6 +102,10 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
     // 切场选择 revision：只由 SelectSessionAsync 递增。手机审批刷新等整页操作只推进
     // _recordsLoadGeneration，不得让在途切场失效。
     private long _sessionSelectionGeneration;
+    // 本地提交成功、但可能晚于在途页快照的行。页应用时按场次并回顶部，直到一个在
+    // 提交之后才开始读取的页快照确认包含它；切场丢弃旧场次，避免污染新场次。
+    private readonly List<PendingSubmittedCheckin> _pendingSubmittedCheckins = new();
+    private long _recordsCommitRevision;
 
     public MainViewModel()
         : this(new CatalogService(), new NativeStore(), loadPersistedShortcuts: true)
@@ -190,6 +194,12 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
     internal Func<CancellationToken, Task>? QthPackageTreeRefreshForTesting { get; set; }
 
     internal Func<long, CancellationToken, Task>? RecordsLoadGateForTesting { get; set; }
+
+    /// <summary>
+    /// 仅供隔离测试在页快照已读回、尚未写入 RecordEntries 之前挂起页应用，
+    /// 以复现“快照早于提交、应用晚于提交”的顺序。
+    /// </summary>
+    internal Func<long, Task>? RecordsApplyGateForTesting { get; set; }
 
     /// <summary>
     /// 仅供隔离测试在 SQLite 提交完成、ViewModel 更新列表之前暂停提交，
@@ -1046,6 +1056,8 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
         //（作废在途切场）。手机审批刷新只推进页 revision，不得让本次选择失效。
         ++_recordsLoadGeneration;
         var selection = ++_sessionSelectionGeneration;
+        var snapshotCommitRevision = _recordsCommitRevision;
+        _pendingSubmittedCheckins.RemoveAll(pending => pending.SessionId != sessionId);
         IsRecordsLoading = true;
         try
         {
@@ -1072,23 +1084,20 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
             {
                 return;
             }
+            if (RecordsApplyGateForTesting is { } recordsApplyGate)
+            {
+                await recordsApplyGate(loaded.Session.Id).ConfigureAwait(true);
+            }
 
             ApplySession(loaded.Session);
             _recordsSessionId = loaded.Session.Id;
-            _recordsAtOldest = false;
             Checkins.Clear();
             foreach (var row in loaded.Rows)
             {
                 Checkins.Add(row);
             }
-            RecordEntries.Clear();
-            foreach (var row in loaded.Page.Items)
-            {
-                RecordEntries.Add(row);
-            }
-            RecordTotal = loaded.Page.Total;
+            ApplyRecordPage(loaded.Session.Id, loaded.Page, snapshotCommitRevision);
             OnPropertyChanged(nameof(RecentCheckins));
-            NotifyRecordListChanged();
             SetInputText(string.Empty);
             CurrentPage = "Quick";
             StatusMessage = loaded.Session.Status == "ended"
@@ -1304,6 +1313,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
                 RecordEntries.Clear();
                 RecordTotal = 0;
                 _recordsSessionId = null;
+                _pendingSubmittedCheckins.Clear();
                 _recordsLoadGeneration++;
                 // 选择状态已被清空：在途切场不得再把旧结果应用回来。
                 _sessionSelectionGeneration++;
@@ -1421,6 +1431,15 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
 
         ReplaceCheckin(Checkins, updated);
         ReplaceCheckin(RecordEntries, updated);
+        // pending 副本必须跟随字段编辑，否则旧页应用会把编辑前内容并回列表。
+        for (var index = 0; index < _pendingSubmittedCheckins.Count; index++)
+        {
+            if (_pendingSubmittedCheckins[index].Row.Id == updated.Id)
+            {
+                _pendingSubmittedCheckins[index] =
+                    _pendingSubmittedCheckins[index] with { Row = updated };
+            }
+        }
         OnPropertyChanged(nameof(RecentCheckins));
         StatusMessage = $"第 {updated.SequenceNo} 条已保存，仅修改 {FieldName(commit.Field)}；未识别其余内容保留";
         CheckinsChanged?.Invoke(this, EventArgs.Empty);
@@ -2420,6 +2439,14 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
             submissionSession,
             parsed,
             Guid.NewGuid().ToString("N")).ConfigureAwait(true);
+        // 提交已落库：若某次页快照在读这条之前开始、却在这之后应用，必须靠 pending
+        // 把行并回列表，否则 RecordEntries.Clear() 会清掉它并把总数回退。
+        if (_session?.Id == submissionSession.Id)
+        {
+            _recordsCommitRevision++;
+            _pendingSubmittedCheckins.Add(new PendingSubmittedCheckin(
+                submissionSession.Id, _recordsCommitRevision, row));
+        }
         if (SubmitAfterSaveGateForTesting is { } submitGate)
         {
             await submitGate().ConfigureAwait(true);
@@ -2491,6 +2518,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
 
         // 整页刷新也是新的 revision：在途 LoadMore/Locate 的旧游标结果必须作废。
         var generation = ++_recordsLoadGeneration;
+        var snapshotCommitRevision = _recordsCommitRevision;
         IsRecordsLoading = true;
         try
         {
@@ -2517,6 +2545,10 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
                 // 已有更新的整页刷新或切场接管列表，本次结果整体作废。
                 return;
             }
+            if (RecordsApplyGateForTesting is { } recordsApplyGate)
+            {
+                await recordsApplyGate(sessionId).ConfigureAwait(true);
+            }
 
             Checkins.Clear();
             foreach (var row in loaded.Rows)
@@ -2525,14 +2557,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
             }
             if (_recordsSessionId == sessionId)
             {
-                RecordEntries.Clear();
-                foreach (var row in loaded.Page.Items)
-                {
-                    RecordEntries.Add(row);
-                }
-                RecordTotal = loaded.Page.Total;
-                _recordsAtOldest = false;
-                NotifyRecordListChanged();
+                ApplyRecordPage(sessionId, loaded.Page, snapshotCommitRevision);
             }
             OnPropertyChanged(nameof(RecentCheckins));
             if (loaded.Session is not null)
@@ -2595,6 +2620,45 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
             locate.RaiseCanExecuteChanged();
         }
     }
+
+    /// <summary>
+    /// 用一次页快照替换 RecordEntries/RecordTotal。快照开始读取后才提交的行不在页里，
+    /// 必须并回顶部并按页总数补计；否则旧页应用会清掉刚提交的行、把总数回退。
+    /// 快照读取前已提交（或页中已有）的行从 pending 移除，避免重复计数。
+    /// </summary>
+    private void ApplyRecordPage(long sessionId, CheckinPage page, long snapshotCommitRevision)
+    {
+        if (_recordsSessionId != sessionId)
+        {
+            return;
+        }
+
+        RecordEntries.Clear();
+        foreach (var row in page.Items)
+        {
+            RecordEntries.Add(row);
+        }
+
+        var pageIds = page.Items.Select(static row => row.Id).ToHashSet();
+        _pendingSubmittedCheckins.RemoveAll(pending =>
+            pending.SessionId == sessionId
+            && (pending.CommitRevision <= snapshotCommitRevision || pageIds.Contains(pending.Row.Id)));
+        var merged = _pendingSubmittedCheckins
+            .Where(pending => pending.SessionId == sessionId)
+            .OrderByDescending(static pending => pending.Row.SequenceNo)
+            .Select(static pending => pending.Row)
+            .ToList();
+        for (var index = merged.Count - 1; index >= 0; index--)
+        {
+            RecordEntries.Insert(0, merged[index]);
+        }
+
+        RecordTotal = page.Total + merged.Count;
+        _recordsAtOldest = false;
+        NotifyRecordListChanged();
+    }
+
+    private sealed record PendingSubmittedCheckin(long SessionId, long CommitRevision, CheckinEntry Row);
 
     private void TrimRecentCheckins()
     {

@@ -57,6 +57,12 @@ public sealed class NativeStore : IAsyncDisposable
 
     public string DatabasePath => _databasePath;
 
+    /// <summary>
+    /// 仅供隔离测试在 COUNT 之后、首页读取之前插入一次独立连接提交，验证两条
+    /// 查询落在同一读快照；生产代码保持 null。
+    /// </summary>
+    internal Func<Task>? AfterCountBeforePageSelectForTesting { get; set; }
+
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
         lock (_lifecycleGate)
@@ -1011,6 +1017,11 @@ public sealed class NativeStore : IAsyncDisposable
         var total = Convert.ToInt32(
             await count.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false),
             CultureInfo.InvariantCulture);
+
+        if (AfterCountBeforePageSelectForTesting is { } afterCountBeforePageSelect)
+        {
+            await afterCountBeforePageSelect().ConfigureAwait(false);
+        }
 
         var beforeFilter = beforeSequence is null ? string.Empty : " AND sequence_no < $before";
         await using var page = connection.CreateCommand();
