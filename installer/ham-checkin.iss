@@ -117,11 +117,18 @@ procedure CurPageChanged(CurPageID: Integer);
 begin
   if CurPageID = TipsPage.ID then
   begin
+    WizardForm.BackButton.Visible := False;
+    WizardForm.NextButton.Caption := '开始安装';
     if TipTimerId = 0 then
       TipTimerId := SetTimer(0, 0, 2800, CreateCallback(@TipsTimerProc));
   end
   else
     KillTipTimer;
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := PageID = wpReady;
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
