@@ -1,6 +1,7 @@
 <Window x:Class="HamCheckin.Native.App.Views.QuickWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Icon="pack://application:,,,/Assets/logo-poster.jpg"
         Title="HAM 点名助手 · 快速输入"
         Width="560" Height="280" MinWidth="420" MinHeight="190"
         Topmost="True"

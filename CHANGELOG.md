@@ -22,6 +22,9 @@
 
 ### 修复
 
+- 2026-12-05：完成 NAT-T020 本场记录分页/总数/最早定位：`RecordEntries/RecordTotal` 200/页、加载更多、跳到最早；COUNT+首页同一 SQLite 读快照；Submit pending 行合并；导出修复 5000 截断。301/5001/重启/切场/编辑/导出通过；RecordPagingUiTests 18/18、NativeStorePagingTests 8/8、Core 377/377。真实桌面滚动/虚拟化/DPI/读屏未验证；同场次 Select/Refresh 页应用乱序 Minor 记录待后续。
+- 2026-12-05：关于窗口新增“木东科技 震撼人心”品牌行；About/QuickWindow/SessionPicker/SessionEditor/FieldEdit 使用品牌窗口图标（不再显示 .NET 默认图标）；源码版本 1.0.22。
+
 - 2026-12-04：完成 NAT-T019 资料库状态可见性与坏库保护：资料库页显示 MiitStatus/CatalogSummary/LocationStatus，启动按钮忙碌态与取消按钮；取消后“正在取消…”在同步完成/OCE/异常/未发布各出口结算，finally 仅兜底；坏 QTH 库/缺表捕获保留旧树并显示错误；QTH 按钮明示“仅本地”刷新。SDK 10.0.401 Release build 0 errors/85 warnings；CatalogPublication 15/15、QthPackageService 4/4、全量 553/553。真实 WPF 按钮点击/网络取消未验证。
 
 - 2026-12-04：加固 Native 旧库迁移备份安全：卷根逐组件目录句柄锚定、相对句柄创建/写入备份、创建后句柄最终路径校验、失败仅按原创建句柄删除；空 allowlist 预检改为零源 I/O 回执（BlockedUnsupportedPlatform、SourcePresence=NotChecked、schema/迁移版本/指纹/哈希/行数 NotRead），UI 明示“源存在性：未检查”。SDK 10.0.401 Release build 0 errors；LegacyPythonMigrationTests 45/45×3、LegacyMigrationSnapshotTests 8/8、Category!=Hardware 367/367、headless LegacyMigrationUiTests 1/1。allowlist 仍为空；真实桌面/生产迁移未验收。

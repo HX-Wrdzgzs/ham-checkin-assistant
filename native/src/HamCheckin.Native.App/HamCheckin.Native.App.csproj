@@ -13,7 +13,7 @@
     <Company>HX-Wrdzgzs</Company>
     <Authors>HX-Wrdzgzs</Authors>
     <NeutralLanguage>zh-CN</NeutralLanguage>
-    <Version>1.0.21</Version>
+    <Version>1.0.22</Version>
     <_GeneratedApplicationManifest>$(BaseIntermediateOutputPath)$(Configuration)\$(TargetFramework)\app.manifest</_GeneratedApplicationManifest>
     <_NumericManifestVersion Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(Version)', '^[0-9]+\.[0-9]+\.[0-9]+$'))">$(Version).0</_NumericManifestVersion>
     <_NumericManifestVersion Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(Version)', '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$'))">$(Version)</_NumericManifestVersion>
