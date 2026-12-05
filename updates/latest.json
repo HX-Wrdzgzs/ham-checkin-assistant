@@ -1,9 +1,8 @@
 {
-  "version": "1.0.5",
-  "tag_name": "v1.0.5",
-  "html_url": "https://github.com/HX-Wrdzgzs/ham-checkin-assistant/releases/tag/v1.0.5",
-  "download_url": "https://github.com/HX-Wrdzgzs/ham-checkin-assistant/releases/download/v1.0.5/HAM.exe",
+  "version": "1.0.22",
+  "tag_name": "v1.0.22",
+  "html_url": "https://github.com/HX-Wrdzgzs/ham-checkin-assistant/releases/tag/v1.0.22",
+  "download_url": "https://github.com/HX-Wrdzgzs/ham-checkin-assistant/releases/download/v1.0.22/HAM.exe",
   "asset_name": "HAM.exe",
-  "sha256": "0ea3ec654b63ba5ed5144249807da19410aff0d80c761ddb49ce284e1a16d7c7",
-  "release_notes": "(2026-10-03)\n\n### 发布链路修复\n\n- 修复 Release 工作流同步稳定和兼容更新清单时，工作区已有 `updates/latest.json` 导致普通 checkout 被拒绝、随后推送非 fast-forward 的问题。\n- 发布清单切换分支时使用明确的强制 checkout；只作用于 GitHub Actions 的临时工作区，不影响用户数据。\n- 版本号、关于页、设置页、文件版本和程序集版本统一更新为 `1.0.5`。"
+  "sha256": "784cbd0fe7b079772399051f37cc044dd362d7dfaf04f8f828ddcf3be9c19e12"
 }
