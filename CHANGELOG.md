@@ -39,6 +39,8 @@
 
 ### 文档
 
+- 2026-12-05：重写根 README 为 Native 1.0.22 当前产品说明；新增 `docs/USER-MANUAL.md` 完整用户手册、`release-notes/v1.0.22.md` 发布公告与 `installer/README.md` 安装器说明；`native/docs/USER-GUIDE.md` 标注为 1.0.19 历史指南并指向新手册。
+
 - 2026-11-20：记录 NAT-T022 获准隔离桌面验证：Windows 11 build 26300 x64 上指定 Release apphost 的用户可见主题变化及恢复已核验；合成草稿未提交，通知映射与其余桌面矩阵仍未验证。本次未构建、测试或发布。详情见[验收记录](native/docs/VERIFICATION.md)。
 - 2026-11-15：ENG-018 阻塞状态记录：先前本地定向 `Test-Path`/`Get-Item`、`Get-ChildItem docs/audit -Recurse` 及隐藏 glob 检索均未发现被 `docs/audit/SOURCE_COVERAGE.md:127`、`docs/audit/ISSUE_INVENTORY.md:76` 引用的三个文件：`docs/audit/E/untracked-complete-6168.txt`（manifest）、`docs/audit/E/untracked-metadata-complete.json`（metadata）、`docs/audit/E/untracked-classification-complete-6168.csv`（classification）；`docs/audit/`仅见5份Markdown。该证据仅说明所列路径当前本机不存在，不推断其曾否生成/何时丢失或当前精确未跟踪数量。解除条件：恢复权威manifest/metadata/classification文件，或用户另行批准以新的只读方法重建清单；本次未重建或打开/哈希扫描资产。
 
