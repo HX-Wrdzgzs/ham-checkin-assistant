@@ -2,6 +2,8 @@
 
 面向业余无线电中继点名、主控现场的 **Windows 本地点名录入助手**。当前唯一现行产品是 **C# / .NET 10 / WPF / SQLite Native 版**；根目录 Python 0.9.4 及更早代码只作为历史兼容、旧数据格式与发布工具保留，不是当前产品运行时。
 
+**作者：** BA4THG（HX-Wrdzgzs） · 原作者 / 开发与维护 · <https://github.com/HX-Wrdzgzs/ham-checkin-assistant>
+
 **当前版本：1.0.22** · [下载安装包 HAM-Setup.exe](https://github.com/HX-Wrdzgzs/ham-checkin-assistant/releases/download/v1.0.22/HAM-Setup.exe) · [GitHub Release](https://github.com/HX-Wrdzgzs/ham-checkin-assistant/releases/tag/v1.0.22) · [完整用户手册](docs/USER-MANUAL.md)
 
 > 源码版本和 Release 存在，不代表真实桌面、DPI、IME、读屏、现场设备或生产库迁移已经验收；这些项目仍需在目标机器上完成。安装包当前未签名，Windows 可能提示“未知发布者”。
@@ -109,11 +111,26 @@ docs/                                   用户手册、项目上下文、UI 规�
 - 所有测试与验收应使用合成 SQLite / 唯一临时目录；不要用生产库或用户 Excel 做回归。
 - Python 0.9.4 是历史产品/兼容材料，不是当前 Native 目标机的运行依赖，也不代表当前 UI 已通过旧 Python 测试。
 
+## 许可与署名
+
+本软件的许可文本为 **Attribution Assurance License（AAL）**（OSI 认可，SPDX 标识符 `AAL`）；作者 GPG 签名尚未完成，状态见下文。许可全文见 [legal/LICENSE.txt](legal/LICENSE.txt)，签名状态与下游义务见 [legal/README.md](legal/README.md)，第三方组件许可见 [legal/THIRD-PARTY-NOTICES.md](legal/THIRD-PARTY-NOTICES.md)。
+
+- **下游可以闭源**：AAL 是 BSD 系的宽松许可，允许再分发、修改和商业使用，不要求公开你自己的修改或衍生程序源码。
+- **再分发源码时**：必须显著展示这份**经作者 GPG 签名的**许可文本，并且是**可验证**的形式——保留签名文件（`LICENSE.txt.asc`）与验签公钥，不能只贴一份改过的纯文本。
+- **再分发程序时**：随文档（安装目录 `legal\`）附上签名许可文本，并在**每次启动**时醒目显示作者姓名、职业身份和 URL。本程序已在主窗口首次显示区域内置该署名，不使用必须手动关闭的弹窗，也不影响点名操作。
+- **作者署名**（AAL 第 2 条要求的三要素）：
+  - 姓名：**BA4THG（HX-Wrdzgzs）**
+  - 职业身份：**原作者 / 开发与维护**
+  - URL：**https://github.com/HX-Wrdzgzs/ham-checkin-assistant**
+- AAL 第 3 条：未经作者书面许可，不得用作者姓名或商标为衍生程序背书。
+- 第三方组件（NuGet 依赖、Inno Setup 中文语言文件、自包含发布内的 .NET 运行时等）保留各自原许可，不被 AAL 覆盖。
+
+> **签名状态：已签名（2026-12-20）。** `legal/LICENSE.txt.asc` 是作者 GPG 清晰签名（指纹 `AE1A 560D 8C5C 0609 27CA 9591 B33D 8481 694B C42A`），验签公钥为 `legal/LICENSE-signing-pubkey.asc`；`gpg --verify legal/LICENSE.txt.asc` 应输出 `Good signature from "BA4THG (HX-Wrdzgzs)"`。注意这与**程序代码签名**是两件事：自动更新与安装包仍未做 Authenticode 代码签名，SmartScreen 可能提示未知发布者。
+
 ## 致谢
 
 - **木东科技**：倾情赞助与不可估量的精神支持。
-- **BD4RFG**：贡献者名单。
-- **BA4THG（HX-Wrdzgzs）**：开发与维护。
+- **BD4RFG**：致谢（不参与代码署名）。
 
 ## 历史
 

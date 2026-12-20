@@ -38,6 +38,12 @@ Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: 
 [Files]
 Source: "{#SourceExe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "tips.zh-CN.txt"; DestDir: "{tmp}"; Flags: dontcopy
+Source: "..\legal\LICENSE.txt"; DestDir: "{app}\legal"; Flags: ignoreversion
+Source: "..\legal\README.md"; DestDir: "{app}\legal"; Flags: ignoreversion
+Source: "..\legal\THIRD-PARTY-NOTICES.md"; DestDir: "{app}\legal"; Flags: ignoreversion
+; 许可签名与验签公钥：签名完成后文件才存在，缺失时自动跳过，不阻塞编译。
+Source: "..\legal\LICENSE.txt.asc"; DestDir: "{app}\legal"; Flags: ignoreversion skipifsourcedoesntexist
+Source: "..\legal\LICENSE-signing-pubkey.asc"; DestDir: "{app}\legal"; Flags: ignoreversion skipifsourcedoesntexist
 
 [Icons]
 Name: "{userprograms}\HAM点名助手"; Filename: "{app}\{#AppExeName}"

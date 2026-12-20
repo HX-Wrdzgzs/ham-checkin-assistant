@@ -939,7 +939,7 @@ public sealed class QuickInputUiTests
             var sponsor = (Button)window.FindName("SponsorButton")!;
 
             Assert.Equal(NativeVersion.Current, version.Text);
-            Assert.Equal("开发者：BA4THG（HX-Wrdzgzs）", developer.Text);
+            Assert.Equal("原作者 / 开发与维护：BA4THG（HX-Wrdzgzs）", developer.Text);
             Assert.Contains("当前已是最新", status.Text);
             Assert.Contains($"{NativeVersion.Current} 更新内容", notes.Text);
             Assert.Contains("未知尾缀保留待修正", notes.Text);
@@ -2313,7 +2313,7 @@ public sealed class QuickInputUiTests
                 .OfType<TextBlock>()
                 .Select(static block => block.Text)
                 .ToArray();
-            Assert.Contains(texts, static text => text.Contains("开发者", StringComparison.Ordinal));
+            Assert.Contains(texts, static text => text.Contains("原作者", StringComparison.Ordinal));
             Assert.DoesNotContain(texts, static text => text.Contains("键盘优先", StringComparison.Ordinal));
             Assert.DoesNotContain(texts, static text => text.Contains("快速、离线", StringComparison.Ordinal));
 

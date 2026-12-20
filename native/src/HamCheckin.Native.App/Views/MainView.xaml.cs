@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media.Animation;
+using System.Windows.Threading;
 using HamCheckin.Native.App.Infrastructure;
 using HamCheckin.Native.App.ViewModels;
 using HamCheckin.Native.App.Views.Pages;
@@ -15,6 +16,8 @@ public partial class MainView : UserControl, IDisposable
     private QuickWindow? _quickWindow;
     private string? _lastShownPage;
     private bool _isVisualReady;
+    private DispatcherTimer? _attributionTimer;
+    private bool _attributionDismissed;
 
     public MainView()
     {
@@ -58,12 +61,46 @@ public partial class MainView : UserControl, IDisposable
             QuickPage.SyncDraftFromViewModel();
             RecordingPage.EnsureDevicesLoaded();
             QuickPage.FocusInput(selectAll: false);
+            ScheduleAttributionDismiss();
         }
+    }
+
+    private void ScheduleAttributionDismiss()
+    {
+        if (_attributionDismissed || _attributionTimer is not null || AttributionBanner is null)
+        {
+            return;
+        }
+
+        _attributionTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
+        _attributionTimer.Tick += (_, _) =>
+        {
+            _attributionTimer?.Stop();
+            _attributionTimer = null;
+            _attributionDismissed = true;
+            // 用户关闭动画或系统要求减动效时直接收起，不播 600ms 淡出。
+            if (!ShouldAnimate())
+            {
+                AttributionBanner.Visibility = Visibility.Collapsed;
+                AttributionBanner.Opacity = 0;
+                return;
+            }
+
+            var fade = new DoubleAnimation(1d, 0d, TimeSpan.FromMilliseconds(600));
+            fade.Completed += (_, _) =>
+            {
+                AttributionBanner.BeginAnimation(OpacityProperty, null);
+                AttributionBanner.Opacity = 0;
+                AttributionBanner.Visibility = Visibility.Collapsed;
+            };
+            AttributionBanner.BeginAnimation(OpacityProperty, fade);
+        };
+        _attributionTimer.Start();
     }
 
     private void Root_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        if (SidebarColumn is null || BrandTextPanel is null)
+        if (SidebarColumn is null || BrandTextPanel is null || SidebarAttributionText is null)
         {
             return;
         }
@@ -86,6 +123,8 @@ public partial class MainView : UserControl, IDisposable
             ? new Thickness(0, 8, 0, 0)
             : new Thickness(0);
         BrandTextPanel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        // 侧栏收窄到图标栏后放不下三行署名文字，随品牌文字一起隐藏。
+        SidebarAttributionText.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         WorkspaceLabel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         QuickNavLabel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         RecordsNavLabel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
@@ -497,6 +536,8 @@ public partial class MainView : UserControl, IDisposable
 
     public void Dispose()
     {
+        _attributionTimer?.Stop();
+        _attributionTimer = null;
         if (_viewModel is not null)
         {
             _viewModel.PropertyChanged -= ViewModel_PropertyChanged;

@@ -23,8 +23,8 @@
             <StackPanel VerticalAlignment="Center">
                 <TextBlock Text="HAM 点名助手" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}"/>
                 <TextBlock Text="木东科技 震撼人心" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="0,3,0,0" AutomationProperties.AutomationId="about-brand"/>
-                <TextBlock x:Name="DeveloperText" Text="开发者：BA4THG（HX-Wrdzgzs）" Foreground="{DynamicResource MutedBrush}" FontSize="{StaticResource FontSizeSmall}" Margin="0,4,0,0" AutomationProperties.AutomationId="about-developer"/>
-                <TextBlock Text="贡献者名单：BD4RFG" Foreground="{DynamicResource MutedBrush}" FontSize="{StaticResource FontSizeSmall}" Margin="0,3,0,0" AutomationProperties.AutomationId="about-contributors"/>
+                <TextBlock x:Name="DeveloperText" Text="原作者 / 开发与维护：BA4THG（HX-Wrdzgzs）" Foreground="{DynamicResource MutedBrush}" FontSize="{StaticResource FontSizeSmall}" Margin="0,4,0,0" AutomationProperties.AutomationId="about-developer"/>
+                <TextBlock Text="致谢：BD4RFG" Foreground="{DynamicResource MutedBrush}" FontSize="{StaticResource FontSizeSmall}" Margin="0,3,0,0" AutomationProperties.AutomationId="about-contributors"/>
             </StackPanel>
             <Border Grid.Column="1" Style="{StaticResource CardBorder}" Background="{DynamicResource AccentSoftBrush}" BorderBrush="{DynamicResource AccentBrush}" Padding="14,8" Margin="16,0,0,0" VerticalAlignment="Center">
                 <StackPanel>
@@ -41,6 +41,8 @@
                 <StackPanel Grid.Column="1">
                     <TextBlock Text="GitHub Release · main/updates/latest.json · SHA-256" Foreground="{DynamicResource TextBrush}" FontSize="{StaticResource FontSizeBody}" TextWrapping="Wrap"/>
                     <TextBlock Text="HX-Wrdzgzs/ham-checkin-assistant" Foreground="{DynamicResource MutedBrush}" FontSize="{StaticResource FontSizeSmall}" Margin="0,5,0,0"/>
+                    <TextBlock Text="许可与第三方说明：安装目录 legal\ 文件夹（LICENSE.txt / README.md / THIRD-PARTY-NOTICES.md）"
+                               Foreground="{DynamicResource MutedBrush}" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap" Margin="0,3,0,0"/>
                     <TextBlock x:Name="DataPathText" Foreground="{DynamicResource MutedBrush}" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap" Margin="0,3,0,0"/>
                 </StackPanel>
             </Grid>

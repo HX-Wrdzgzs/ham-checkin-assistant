@@ -26,6 +26,7 @@
 16. [已知限制与验收状态](#16-已知限制与验收状态)
 17. [开发者：构建、测试与安装器](#17-开发者构建测试与安装器)
 18. [致谢与支持](#18-致谢与支持)
+19. [许可与署名](#19-许可与署名)
 
 ---
 
@@ -59,7 +60,7 @@
 
 ![设置 · 浅色](screenshots/settings-light.png)
 
-### 关于（1.0.22，含品牌与贡献者）
+### 关于（1.0.22，含品牌与致谢）
 
 ![关于 · 木东科技 震撼人心](screenshots/about-brand.png)
 
@@ -417,8 +418,28 @@ $env:HAM_CHECKIN_NATIVE_UI_TEST = '1'
 ## 18. 致谢与支持
 
 - **木东科技**：倾情赞助与不可估量的精神支持；物质支持暂未到账。
-- **BD4RFG**：贡献者名单。
-- **BA4THG（HX-Wrdzgzs）**：开发与维护。
+- **BD4RFG**：致谢（不参与代码署名）。
+- **BA4THG（HX-Wrdzgzs）**：原作者 / 开发与维护 · <https://github.com/HX-Wrdzgzs/ham-checkin-assistant>
 - 问题反馈：GitHub Issues / Release 页面；请附版本、Windows build、日志和复现步骤，勿附生产数据库或未脱敏数据。
 
 > 本软件没有 Bug，只有尚未写入文档的特性。若发现 Bug，恭喜你成为本软件的荣誉测试员。
+
+---
+
+## 19. 许可与署名
+
+本软件的许可文本是 **Attribution Assurance License（AAL）**（OSI 认可，SPDX 标识符 `AAL`），并已由作者 GPG 密钥签名（见下方状态）。安装目录下的 `legal\` 文件夹随包提供：
+
+| 文件 | 内容 |
+|---|---|
+| `legal\LICENSE.txt` | AAL 正文（已填入作者信息，条款未改） |
+| `legal\README.md` | 签名状态、下游义务、作者信息 |
+| `legal\THIRD-PARTY-NOTICES.md` | 第三方组件与其原许可 |
+| `legal\LICENSE.txt.asc` + `legal\LICENSE-signing-pubkey.asc` | 作者 GPG 清晰签名与验签公钥（2026-12-20 已签名，指纹 `AE1A 560D 8C5C 0609 27CA 9591 B33D 8481 694B C42A`） |
+
+- **作者**：BA4THG（HX-Wrdzgzs） · 原作者 / 开发与维护 · <https://github.com/HX-Wrdzgzs/ham-checkin-assistant>
+- **每次启动的署名**：主窗口首次显示时会在内容区**底部**短暂显示作者署名条（约 8 秒后淡出，不拦截任何点击或键盘操作；若你在设置里关闭了动画，则直接收起而不播淡出）。侧边栏底部常驻三行同样的署名，窗口宽度小于 1080 像素时随品牌文字一起隐藏。
+- **下游可以闭源**：AAL 不要求公开衍生程序源码。
+- **再分发源码**：必须显著、可验证地展示作者 GPG 签名的许可文本。
+- **再分发程序**：随文档附上签名许可，并在每次启动显著显示作者、身份和 URL。
+- **签名状态：已签名（2026-12-20）**——`legal\LICENSE.txt.asc` 是作者 GPG 清晰签名，正文完整内嵌；用 `legal\LICENSE-signing-pubkey.asc` 验签：`gpg --verify legal\LICENSE.txt.asc`，应输出 `Good signature from "BA4THG (HX-Wrdzgzs)"`。

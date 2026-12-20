@@ -50,9 +50,15 @@
                         <StackPanel Orientation="Horizontal"><TextBlock Text="⚙" Width="25"/><TextBlock x:Name="SettingsNavLabel" Text="设置"/></StackPanel>
                     </RadioButton>
                 </StackPanel>
-                <Border x:Name="LocalStatusCard" Grid.Row="2" Margin="10,10,10,14" Padding="11" CornerRadius="9" Background="{DynamicResource SuccessSoftBrush}">
-                    <TextBlock x:Name="LocalStatusTitle" Text="●  本地录入" Foreground="{DynamicResource SuccessBrush}" FontSize="12" FontWeight="SemiBold"/>
-                </Border>
+                <StackPanel Grid.Row="2">
+                    <Border x:Name="LocalStatusCard" Margin="10,10,10,14" Padding="11" CornerRadius="9" Background="{DynamicResource SuccessSoftBrush}">
+                        <TextBlock x:Name="LocalStatusTitle" Text="●  本地录入" Foreground="{DynamicResource SuccessBrush}" FontSize="12" FontWeight="SemiBold"/>
+                    </Border>
+                    <TextBlock x:Name="SidebarAttributionText" Margin="14,0,12,12" FontSize="10" LineHeight="14"
+                               Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"
+                               AutomationProperties.AutomationId="sidebar-attribution"
+                               Text="BA4THG（HX-Wrdzgzs）&#x0a;原作者 / 开发与维护&#x0a;https://github.com/HX-Wrdzgzs/ham-checkin-assistant"/>
+                </StackPanel>
             </Grid>
         </Border>
 
@@ -92,6 +98,17 @@
 
             <Border Grid.Row="2" Background="{DynamicResource HeaderBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="16,0"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Ellipse Width="7" Height="7" Fill="{DynamicResource SuccessBrush}" Margin="0,0,7,0"/><TextBlock x:Name="MainStatusText" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis"/></StackPanel><TextBlock Grid.Column="1" Text="{Binding TaskSummary}" FontSize="10" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/></Grid></Border>
             <Border x:Name="SuccessFlash" Grid.RowSpan="3" Background="{DynamicResource SuccessSoftBrush}" IsHitTestVisible="False" Opacity="0"/>
+            <Border x:Name="AttributionBanner" Grid.Row="1" VerticalAlignment="Bottom" HorizontalAlignment="Center"
+                    Margin="0,0,0,12" MaxWidth="760" Padding="18,10" CornerRadius="10" Panel.ZIndex="20"
+                    Focusable="False" IsHitTestVisible="False" Opacity="1" Visibility="Visible"
+                    Background="{DynamicResource AccentSoftBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1"
+                    AutomationProperties.AutomationId="startup-attribution">
+                <StackPanel>
+                    <TextBlock Text="本软件作者" FontSize="10" Foreground="{DynamicResource MutedBrush}"/>
+                    <TextBlock x:Name="AttributionAuthorText" Text="BA4THG（HX-Wrdzgzs） · 原作者 / 开发与维护" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}"/>
+                    <TextBlock x:Name="AttributionUrlText" Text="https://github.com/HX-Wrdzgzs/ham-checkin-assistant" FontSize="11" Foreground="{DynamicResource MutedBrush}"/>
+                </StackPanel>
+            </Border>
         </Grid>
     </Grid>
 </UserControl>

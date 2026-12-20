@@ -4,6 +4,8 @@
 
 ### 新增
 
+- 2026-12-20：为 Native 引入 OSI Attribution Assurance License（AAL）许可与「每次启动」署名：主窗内容区底部署名条（默认可见、约 8 秒后淡出，尊重设置里的「关闭动画」；`IsHitTestVisible=False`、`Focusable=False`，启动焦点仍在快速点名输入框）、侧栏常驻三行署名、「关于」改为「原作者 / 开发与维护：BA4THG（HX-Wrdzgzs）」与「致谢：BD4RFG」；安装器 `[Files]` 增装 `legal\` 法律文本，`.asc` 与公钥用 `skipifsourcedoesntexist` 以便签名后就位。SDK 10.0.401 Release build exit 0（0 errors）；`StartupAttribution` + 关于页 10/10 通过，署名契约类连跑两次 6/6；bin 构建产物与临时单文件自包含发布产物均 `ExitCode=0`，3 秒截图署名条可见、11 秒截图已淡出；`release\native-publish` 旧构建入口未被破坏。本机无 Inno Setup → 安装脚本未编译验证（NOT_RUN）；真实桌面/DPI/IME/读屏矩阵未验证。
+
 - 2026-12-04：完成 NAT-T018 快捷键持久化与建议撤销：独立 `config.json` 快捷键节、手势规范化/作用域冲突、启动加载后注册、注册→保存→提交与失败回滚/未知状态、QTH/呼号提示建议撤销（绑定草稿 revision/rawText，不触 Store/文本）。SDK 10.0.401 Release build 0 errors/85 warnings；定向 75/75、最终全量 545/545。真实 WPF 桌面/OS 全局热键未验证。
 
 - 2026-11-17：为 Native WPF 添加 FollowSystem/Light/Dark 主题偏好、高对比优先与全窗口动态语义资源，并加入本地偏好持久化和合成测试。SDK 10.0.401 Release build exit 0（0 errors）；保留的 Release 构建日志含 54 行原始 warning 诊断记录（包含项目重复发出的诊断行），按项目/文件/行/列/代码/消息组合去重后，共 27 条项目范围内的不同诊断，涉及 8 种诊断代码；Category!=Hardware 测试 303/303 通过，correctness review 0 Critical/0 Major。真实 AppsUseLightTheme 通知映射及桌面矩阵仍 NOT_VERIFIED/NOT_RUN；NAT-T022 保持开放。
@@ -38,6 +40,8 @@
 - 2026-11-15：修复 Native 启动时静默隐藏旧库迁移 marker 结果：completed/skipped marker 均可见；skipped 明确提示旧库未导入且该 marker 不能证明迁移完成；无旧库仍显示普通就绪状态，本地会话可用。使用临时 SQLite、禁网、测试全局状态序列化/恢复的隔离 ViewModel 测试 `CatalogPublicationViewModelTests` 11 passed/0 failed/0 skipped；.NET SDK 10.0.401 Release solution build exit 0（0 warnings/0 errors）；correctness review approve（0 Critical/0 Major）。真实桌面 UI 未验证（仅隔离 ViewModel 测试），不代表生产迁移验收。
 
 ### 文档
+
+- 2026-12-20：新增 `legal\` 许可目录（AAL 正文 `LICENSE.txt`、作者 GPG 清晰签名 `LICENSE.txt.asc`、验签公钥 `LICENSE-signing-pubkey.asc`、`THIRD-PARTY-NOTICES.md`）与 README／用户手册的「许可与署名」章节：下游可闭源、再分发源码须保留可验证的签名许可、再分发程序须随文档附签名并在每次启动显著署名。许可正文取自 SPDX `AAL.txt`，规范化比对与原文逐字一致，仅替换作者占位与版权年份 2002→2026；签名在全新临时 `GNUPGHOME` 仅导入公钥后验签为 `Good signature`，改一字则为 `BAD signature`。签名密钥 `AE1A 560D 8C5C 0609 27CA 9591 B33D 8481 694B C42A` 已于同日加口令保护，既有签名无需重签；私钥离线备份不在仓库内。
 
 - 2026-12-05：重写根 README 为 Native 1.0.22 当前产品说明；新增 `docs/USER-MANUAL.md` 完整用户手册、`release-notes/v1.0.22.md` 发布公告与 `installer/README.md` 安装器说明；`native/docs/USER-GUIDE.md` 标注为 1.0.19 历史指南并指向新手册。
 
