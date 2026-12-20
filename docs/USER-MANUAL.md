@@ -438,18 +438,8 @@ $env:HAM_CHECKIN_NATIVE_UI_TEST = '1'
 
 ## 19. 许可与署名
 
-本软件的许可文本是 **Attribution Assurance License（AAL）**（OSI 认可，SPDX 标识符 `AAL`），并已由作者 GPG 密钥签名（见下方状态）。下文说明的是当前源码和采用该源码打包时的行为；上面的 v1.0.22 发行包不应视为已经含有新版启动署名或签名许可。新版安装目录下的 `legal\` 文件夹包含：
+[MITNC-1.0](../LICENSE) · [许可说明](../legal/README.md) · [第三方许可](../legal/THIRD-PARTY-NOTICES.md)
 
-| 文件 | 内容 |
-|---|---|
-| `legal\LICENSE.txt` | AAL 正文（已填入作者信息，条款未改） |
-| `legal\README.md` | 签名状态、下游义务、作者信息 |
-| `legal\THIRD-PARTY-NOTICES.md` | 第三方组件与其原许可 |
-| `legal\LICENSE.txt.asc` + `legal\LICENSE-signing-pubkey.asc` | 作者 GPG 清晰签名与验签公钥（2026-12-20 已签名，指纹 `AE1A 560D 8C5C 0609 27CA 9591 B33D 8481 694B C42A`） |
+当前仓库由 BA4THG（HX-Wrdzgzs）有权授权的原创内容采用 MITNC-1.0。第三方组件保留各自许可；[历史 AAL 文本及签名](https://github.com/HX-Wrdzgzs/ham-checkin-assistant/tree/a6f429cf969462a3bb308e54b719afcfef06f8cd/legal)保留供旧版本使用，旧版本的许可不变。
 
-- **作者**：BA4THG（HX-Wrdzgzs） · 原作者 / 开发与维护 · <https://github.com/HX-Wrdzgzs/ham-checkin-assistant>
-- **每次启动的署名**：主窗口首次显示时会在内容区**底部**短暂显示作者署名条（约 8 秒后淡出，不拦截任何点击或键盘操作；若你在设置里关闭了动画，则直接收起而不播淡出）。侧边栏底部常驻三行同样的署名，窗口宽度小于 1080 像素时随品牌文字一起隐藏。
-- **下游可以闭源**：AAL 不要求公开衍生程序源码。
-- **再分发源码**：必须显著、可验证地展示作者 GPG 签名的许可文本。
-- **再分发程序**：随文档附上签名许可，并在每次启动显著显示作者、身份和 URL。
-- **签名状态：已签名（2026-12-20）**——`legal\LICENSE.txt.asc` 是作者 GPG 清晰签名，正文完整内嵌；用 `legal\LICENSE-signing-pubkey.asc` 验签：`gpg --verify legal\LICENSE.txt.asc`，应输出 `Good signature from "BA4THG (HX-Wrdzgzs)"`。
+应用内启动署名保留，不把启动展示作为 MITNC-1.0 的额外再分发条件。MITNC-1.0 的署名和再分发要求以许可原文为准。
