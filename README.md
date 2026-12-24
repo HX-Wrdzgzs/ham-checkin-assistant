@@ -19,10 +19,6 @@
   <a href="https://github.com/HX-Wrdzgzs/ham-checkin-assistant/issues">问题反馈</a>
 </p>
 
-<p align="center">
-  <a href="https://github.com/HX-Wrdzgzs">BA4THG（HX-Wrdzgzs）</a> · 原作者 / 开发与维护
-</p>
-
 ---
 
 ## 应用更新
