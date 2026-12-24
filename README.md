@@ -1,14 +1,36 @@
+<p align="center">
+  <img src="docs/assets/project-cover.jpg" alt="HAM 点名助手趣味项目标识" width="320">
+</p>
+
+<p align="center"><sub>趣味封面，仅作项目展示；不代表任何协会、机构或个人的官方宣传、授权或背书。</sub></p>
+
 # HAM 点名助手
 
 面向业余无线电中继点名、主控现场的 **Windows 本地点名录入助手**。当前唯一现行产品是 **C# / .NET 10 / WPF / SQLite Native 版**；根目录 Python 0.9.4 及更早代码只作为历史兼容、旧数据格式与发布工具保留，不是当前产品运行时。
 
 **作者：** BA4THG（HX-Wrdzgzs） · 原作者 / 开发与维护 · <https://github.com/HX-Wrdzgzs/ham-checkin-assistant>
 
-**当前版本：1.0.22** · [下载安装包 HAM-Setup.exe](https://github.com/HX-Wrdzgzs/ham-checkin-assistant/releases/download/v1.0.22/HAM-Setup.exe) · [GitHub Release](https://github.com/HX-Wrdzgzs/ham-checkin-assistant/releases/tag/v1.0.22) · [完整用户手册](docs/USER-MANUAL.md)
+## 下载、应用更新与使用说明
+
+| 入口 | 说明 |
+| :--- | :--- |
+| [下载最新版](https://github.com/HX-Wrdzgzs/ham-checkin-assistant/releases/latest) | Windows 安装包与便携版 |
+| [应用更新](CHANGELOG.md) | 查看各版本变更记录 |
+| [发布公告](release-notes/v1.0.22.md) | 查看当前版本详细更新内容 |
+| [图文使用说明书](docs/USER-MANUAL.md) | 安装、点名、场次管理、导出与常见问题 |
+| [问题反馈](https://github.com/HX-Wrdzgzs/ham-checkin-assistant/issues) | 提交 Bug 和功能建议 |
+
+### 最新版本：v1.0.22
+
+- Native WPF 界面重写，统一主题与交互状态。
+- 优化快捷键、点名建议、记录分页与 Excel 导出。
+- 完善资料库状态、安装流程与迁移预检。
+
+[下载安装包 HAM-Setup.exe](https://github.com/HX-Wrdzgzs/ham-checkin-assistant/releases/download/v1.0.22/HAM-Setup.exe) · [完整发布说明](https://github.com/HX-Wrdzgzs/ham-checkin-assistant/releases/tag/v1.0.22)
+
+已安装用户可在应用的 **关于 → 检查更新** 中查看新版。
 
 > 源码版本和 Release 存在，不代表真实桌面、DPI、IME、读屏、现场设备或生产库迁移已经验收；这些项目仍需在目标机器上完成。安装包当前未签名，Windows 可能提示“未知发布者”。
->
-> 图文版用户手册（含 11 张界面/安装截图）：[docs/USER-MANUAL.md](docs/USER-MANUAL.md)
 
 ## 快速开始
 
