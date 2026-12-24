@@ -1,8 +1,6 @@
 <p align="center">
-  <img src="docs/assets/project-cover.jpg" alt="HAM 点名助手趣味项目标识" width="320">
+  <img src="docs/assets/project-cover.jpg" alt="HAM 点名助手项目标识" width="160">
 </p>
-
-<p align="center"><sub>趣味封面，仅作项目展示；不代表任何协会、机构或个人的官方宣传、授权或背书。</sub></p>
 
 # HAM 点名助手
 
