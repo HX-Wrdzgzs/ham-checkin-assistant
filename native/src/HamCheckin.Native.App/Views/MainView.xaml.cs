@@ -51,7 +51,7 @@ public partial class MainView : UserControl, IDisposable
     // Pages are initialized by InitializeComponent; FindName and ShowPage must
     // share the same ordered page set after that point.
     private Grid[] GetHostedPages() =>
-        new Grid[] { QuickPage, RecordsPage, CatalogPage, RecordingPage, LanPage, SettingsPage };
+        new Grid[] { QuickPage, RecordsPage, CatalogPage, RecordingPage, LanPage, TrainingPage, SettingsPage };
 
     private void Root_Loaded(object sender, RoutedEventArgs e)
     {
@@ -131,6 +131,7 @@ public partial class MainView : UserControl, IDisposable
         CatalogNavLabel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         RecordingNavLabel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         LanNavLabel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        TrainingNavLabel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         SettingsNavLabel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         LocalStatusTitle.Text = compact ? "●" : "●  本地录入";
         LocalStatusCard.Padding = compact ? new Thickness(8, 10, 8, 10) : new Thickness(11);

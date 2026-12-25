@@ -1,0 +1,56 @@
+<Window x:Class="HamCheckin.Native.App.Views.TrainingSampleEditWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="编辑训练样本" Width="560" Height="540"
+        WindowStartupLocation="CenterOwner" ResizeMode="CanResize"
+        FontFamily="Microsoft YaHei" Background="{DynamicResource AppBackgroundBrush}">
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="0,0,0,10">
+            <TextBlock Text="编辑七字段" FontSize="{StaticResource FontSizeBody}" FontWeight="SemiBold"/>
+            <TextBlock Text="保存只覆盖本地训练样本，并为每个变化的字段记一条修正；点名记录不会被改写。"
+                       FontSize="{StaticResource FontSizeSmall}"
+                       Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+        </StackPanel>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <TextBlock Text="呼号" FontSize="{StaticResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}"/>
+                <TextBox x:Name="CallsignBox" Style="{StaticResource InputTextBox}" Margin="0,2,0,8"
+                         AutomationProperties.Name="呼号" AutomationProperties.AutomationId="training-edit-callsign"/>
+                <TextBlock Text="QTH" FontSize="{StaticResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}"/>
+                <TextBox x:Name="QthBox" Style="{StaticResource InputTextBox}" Margin="0,2,0,8"
+                         AutomationProperties.Name="QTH" AutomationProperties.AutomationId="training-edit-qth"/>
+                <TextBlock Text="设备" FontSize="{StaticResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}"/>
+                <TextBox x:Name="DeviceBox" Style="{StaticResource InputTextBox}" Margin="0,2,0,8"
+                         AutomationProperties.Name="设备" AutomationProperties.AutomationId="training-edit-device"/>
+                <TextBlock Text="天线" FontSize="{StaticResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}"/>
+                <TextBox x:Name="AntennaBox" Style="{StaticResource InputTextBox}" Margin="0,2,0,8"
+                         AutomationProperties.Name="天线" AutomationProperties.AutomationId="training-edit-antenna"/>
+                <TextBlock Text="功率" FontSize="{StaticResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}"/>
+                <TextBox x:Name="PowerBox" Style="{StaticResource InputTextBox}" Margin="0,2,0,8"
+                         AutomationProperties.Name="功率" AutomationProperties.AutomationId="training-edit-power"/>
+                <TextBlock Text="信号" FontSize="{StaticResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}"/>
+                <TextBox x:Name="SignalBox" Style="{StaticResource InputTextBox}" Margin="0,2,0,8"
+                         AutomationProperties.Name="信号" AutomationProperties.AutomationId="training-edit-signal"/>
+                <TextBlock Text="备注（当前产品无备注输入框，值来自未识别原文）"
+                           FontSize="{StaticResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}"/>
+                <TextBox x:Name="NoteBox" Style="{StaticResource InputTextBox}" Margin="0,2,0,0"
+                         TextWrapping="Wrap" AcceptsReturn="True" MinHeight="60"
+                         AutomationProperties.Name="备注" AutomationProperties.AutomationId="training-edit-note"/>
+            </StackPanel>
+        </ScrollViewer>
+
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+            <Button Content="取消" Style="{StaticResource BaseButton}" Margin="0,0,8,0" IsCancel="True"
+                    AutomationProperties.AutomationId="training-edit-cancel"/>
+            <Button Content="保存" Style="{StaticResource PrimaryButton}" IsDefault="True" Click="Save_Click"
+                    AutomationProperties.AutomationId="training-edit-save"/>
+        </StackPanel>
+    </Grid>
+</Window>

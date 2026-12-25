@@ -4,6 +4,7 @@ using System.Runtime.ExceptionServices;
 using HamCheckin.Native.Core.Lan;
 using HamCheckin.Native.Core.Memory;
 using HamCheckin.Native.Core.Parsing;
+using HamCheckin.Native.Core.Training;
 using Microsoft.Data.Sqlite;
 
 namespace HamCheckin.Native.Core.Storage;
@@ -14,12 +15,27 @@ namespace HamCheckin.Native.Core.Storage;
 /// </summary>
 public sealed class NativeStore : IAsyncDisposable
 {
-    private const int SchemaVersion = 3;
+    private const int SchemaVersion = 4;
     private const string CheckinSelectColumns =
         "id, session_id, sequence_no, checkin_time, callsign, qth_standard, device_standard, "
         + "antenna_standard, power_standard, signal, source, raw_input, unmatched, updated_at";
     private static readonly Lazy<Task<NativeSchemaContract>> CurrentSchemaContract =
         new(CreateCurrentSchemaContractAsync);
+
+    // training_settings 默认行（契约 §1）：ON CONFLICT DO NOTHING，所以清空训练数据
+    // 不会把同意状态重置成「未同意」，也不会覆盖用户已经改过的值。
+    private static readonly (string Key, string Value)[] TrainingSettingDefaults =
+    [
+        ("training.capture.enabled", "false"),
+        ("training.contribution.enabled", "false"),
+        ("training.contribution.endpoint", ""),
+        ("training.contribution.token", ""),
+        ("training.contribution.contributor_callsign", ""),
+        ("training.contribution.public_callsign", "false"),
+        ("training.privacy.consent_version", ""),
+        ("training.privacy.consented_at", ""),
+        ("training.contribution.stopped_at", "")
+    ];
     private readonly string _databasePath;
     private readonly string _connectionString;
     private readonly int _storeDelayMilliseconds;
@@ -390,6 +406,89 @@ public sealed class NativeStore : IAsyncDisposable
                 is_undo INTEGER NOT NULL DEFAULT 0
             );
 
+            -- schema v4：训练数据（契约 §1）。纯增量，既有 4 张表零 ALTER。
+            -- 训练表故意不对 checkins/sessions 建外键：训练数据是独立证据集，
+            -- 删记录/结束场次/清库不得级联删掉它，反之亦然。
+            CREATE TABLE IF NOT EXISTS training_samples (
+                id                  TEXT PRIMARY KEY,
+                session_id          INTEGER NOT NULL DEFAULT 0,
+                session_name_hash   TEXT NOT NULL DEFAULT '',
+                checkin_id          INTEGER,
+                created_at          TEXT NOT NULL,
+                origin              TEXT NOT NULL DEFAULT 'rule'
+                                    CHECK (origin IN ('rule','manual','new')),
+                confirmed           INTEGER NOT NULL DEFAULT 0 CHECK (confirmed IN (0,1)),
+                confirmed_at        TEXT NOT NULL DEFAULT '',
+                raw_input           TEXT NOT NULL DEFAULT '',
+                raw_input_available INTEGER NOT NULL DEFAULT 0 CHECK (raw_input_available IN (0,1)),
+                input_channel       TEXT NOT NULL DEFAULT 'keyboard'
+                                    CHECK (input_channel IN ('keyboard','speech','import')),
+                tokens_json         TEXT NOT NULL DEFAULT '[]',
+                unmatched_json      TEXT NOT NULL DEFAULT '[]',
+                parser_version      TEXT NOT NULL DEFAULT '',
+                note_origin         TEXT NOT NULL DEFAULT 'none'
+                                    CHECK (note_origin IN ('none','unmatched','manual')),
+                parsed_json         TEXT NOT NULL DEFAULT '{}',
+                final_json          TEXT NOT NULL DEFAULT '{}',
+                changed_fields      TEXT NOT NULL DEFAULT '',
+                edit_count          INTEGER NOT NULL DEFAULT 0,
+                content_hash        TEXT NOT NULL DEFAULT '',
+                updated_at          TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_training_samples_session
+                ON training_samples(session_id, created_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_training_samples_created
+                ON training_samples(created_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_training_samples_confirmed
+                ON training_samples(confirmed, created_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_training_samples_origin
+                ON training_samples(origin, created_at DESC);
+            CREATE UNIQUE INDEX IF NOT EXISTS uq_training_samples_checkin
+                ON training_samples(checkin_id) WHERE checkin_id IS NOT NULL;
+
+            CREATE TABLE IF NOT EXISTS training_sample_edits (
+                id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+                sample_id            TEXT NOT NULL REFERENCES training_samples(id) ON DELETE CASCADE,
+                field_name           TEXT NOT NULL
+                                     CHECK (field_name IN ('callsign','qth','device','antenna','power','signal','note')),
+                old_value            TEXT NOT NULL DEFAULT '',
+                new_value            TEXT NOT NULL DEFAULT '',
+                old_source           TEXT NOT NULL DEFAULT '',
+                new_source           TEXT NOT NULL DEFAULT '',
+                unmatched_before     TEXT NOT NULL DEFAULT '',
+                unmatched_after      TEXT NOT NULL DEFAULT '',
+                consumed_tokens_json TEXT NOT NULL DEFAULT '[]',
+                edit_origin          TEXT NOT NULL DEFAULT 'manual'
+                                     CHECK (edit_origin IN ('manual','profile','history','rule_fix','undo')),
+                applied_at           TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_training_edits_sample
+                ON training_sample_edits(sample_id, id);
+
+            CREATE TABLE IF NOT EXISTS training_upload_queue (
+                sample_id        TEXT PRIMARY KEY REFERENCES training_samples(id) ON DELETE CASCADE,
+                state            TEXT NOT NULL DEFAULT 'queued'
+                                 CHECK (state IN ('queued','uploading','retry_wait','accepted','duplicate',
+                                                  'rejected','blocked','withdrawn','failed')),
+                attempts         INTEGER NOT NULL DEFAULT 0,
+                next_attempt_at  TEXT NOT NULL DEFAULT '',
+                batch_id         TEXT NOT NULL DEFAULT '',
+                server_sample_id TEXT NOT NULL DEFAULT '',
+                last_error_code  TEXT NOT NULL DEFAULT '',
+                last_error       TEXT NOT NULL DEFAULT '',
+                last_attempt_at  TEXT NOT NULL DEFAULT '',
+                created_at       TEXT NOT NULL,
+                updated_at       TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_training_queue_pick
+                ON training_upload_queue(state, next_attempt_at);
+
+            CREATE TABLE IF NOT EXISTS training_settings (
+                key        TEXT PRIMARY KEY,
+                value      TEXT NOT NULL DEFAULT '',
+                updated_at TEXT NOT NULL
+            );
+
             """;
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
 
@@ -400,6 +499,8 @@ public sealed class NativeStore : IAsyncDisposable
         await EnsureColumnAsync(connection, transaction, "sessions", "workbook_path", "TEXT NOT NULL DEFAULT ''", cancellationToken);
         await EnsureColumnAsync(connection, transaction, "sessions", "sheet_name", "TEXT NOT NULL DEFAULT ''", cancellationToken);
 
+        await EnsureTrainingSettingsAsync(connection, transaction, cancellationToken);
+
         await using var versionCommand = connection.CreateCommand();
         versionCommand.Transaction = transaction;
         versionCommand.CommandText = $$"""
@@ -407,6 +508,32 @@ public sealed class NativeStore : IAsyncDisposable
             ON CONFLICT(key) DO UPDATE SET value = excluded.value;
             """;
         await versionCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// 训练设置默认行：只在缺行时插入，不清空、不覆盖。
+    /// </summary>
+    private static async Task EnsureTrainingSettingsAsync(
+        SqliteConnection connection,
+        SqliteTransaction? transaction,
+        CancellationToken cancellationToken)
+    {
+        var now = TrainingTimestamps.FormatUtc(RuntimeOptions.Now);
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            INSERT INTO training_settings(key, value, updated_at) VALUES($key, $value, $now)
+            ON CONFLICT(key) DO NOTHING
+            """;
+        var keyParameter = command.Parameters.Add("$key", SqliteType.Text);
+        var valueParameter = command.Parameters.Add("$value", SqliteType.Text);
+        command.Parameters.AddWithValue("$now", now);
+        foreach (var (key, value) in TrainingSettingDefaults)
+        {
+            keyParameter.Value = key;
+            valueParameter.Value = value;
+            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
     }
 
     internal static async Task<int> ValidateCurrentSchemaAsync(

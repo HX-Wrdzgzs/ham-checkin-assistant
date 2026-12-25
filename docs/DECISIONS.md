@@ -20,6 +20,8 @@
 | DEC-013 | 专项操作授权：允许本地真实麦克风测试及下载/安装Windows SDK用于ABI头文件核验。 | 用户明确授权（2026-11-28；受限范围） | 用户在专项授权问题中选择“真实麦克风测试”和“下载/安装 Windows SDK”。 | 不含声音/语音语义审查、远端GitHub Actions、ENG-005联网restore/scan、生产数据、发布或更新安装；这些仍需单独授权。 |
 | DEC-014 | Native备份恢复合同：恢复只写入 `AppPaths.BackupRoot/native/restored` 独立副本，不覆盖/激活活动数据库；备份不加密、UI显示警告、无限保留且不自动删除。 | 用户明确决定（任务 #242）；NAT-T004本机合成验收完成 | 用户在 #242 确认的合同；`NativeBackupTests.cs:471-519`逐表定义/列/所有行值及submission_id/sequence对账，`:852-873`拒绝损坏/SHA失败，`:876-891`仅以 `BeforeSnapshot` 注入“disk-full”故障并证明不发布、留下unpublished staging，`:992-1009`占用目标保留sentinel；构建/Core/UI聚焦日志见[Native README](../native/README.md)。 | 仅代表NAT-T004合成隔离SQLite范围；不构成真实磁盘空间耗尽、生产灾难恢复、真实桌面UI/DPI/IME/读屏或设备验收。 |
 
+| DEC-015 | 训练数据合同：样本与正式数据同库不同表（`SchemaVersion` 3→4 纯增量、无 `checkins`/`sessions` 外键、清空训练数据不涉点名记录）；收集/贡献/公开呼号三层开关默认全关；七字段「备注」复用 `unmatched`，不新增 `checkins` 列；提交即视为用户确认；无原始输入时禁止反填（`rawInputAvailable=false` + 空串）；众包上传需用户自建 Cloudflare 后端，未部署即保持禁用；客户端不持管理密钥/数据库凭据，贡献令牌本机随机生成、服务端只存 SHA-256；推理接口本版本只定义 `IInferenceService` 与 `NullInferenceService`，不接 UI、不接第三方 AI API、不引入 ONNX 运行库。 | 用户明确要求（2026-12-20）+ 实现事实 | 用户本轮需求原文（过渡小版本、众包完全自愿、默认关闭、不实现假 AI、客户端无凭据）；契约 `training-data-contracts/01-architect.md`；实现见 `Core/Training/**`、`App/TrainingUploadService.cs`、`server/cloudflare/**`；测试 69 条（Core 58 / UI 11）+ 服务端 27 条通过。 | 仅代表本机合成 SQLite 与本地 Worker 单测范围；真实 Worker 部署/联调、真实桌面点击、DPI/IME/读屏、真实用户样本分布均 NOT_VERIFIED。旧备份（schema 3）仍可恢复：备份校验只比对「快照与它自身 manifest」的版本（`NativeBackupService.cs:556`），恢复只写未激活副本；该副本被打开时才自动升级到 schema 4。 |
+
 ## 尚待确认（不得默认为决定）
 
 | 主题 | 当前状态 | 依据/后续 |

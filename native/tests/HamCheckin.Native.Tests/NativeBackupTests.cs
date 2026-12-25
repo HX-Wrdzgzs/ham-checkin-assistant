@@ -42,7 +42,7 @@ public sealed class NativeBackupTests
     }
 
     [Theory]
-    [InlineData("4")]
+    [InlineData("5")]
     [InlineData("99")]
     public async Task InitializeRejectsFutureNativeSchemaVersionBeforeMigration(string schemaVersion)
     {
@@ -114,7 +114,7 @@ public sealed class NativeBackupTests
         await fixture.Store.InitializeAsync();
 
         Assert.Equal(
-            "3",
+            "4",
             await ReadScalarAsync(
                 fixture.DatabasePath,
                 "SELECT value FROM native_meta WHERE key = 'schema_version'"));
@@ -180,7 +180,7 @@ public sealed class NativeBackupTests
         await fixture.Store.InitializeAsync();
 
         Assert.Equal(
-            "3",
+            "4",
             await ReadScalarAsync(
                 fixture.DatabasePath,
                 "SELECT value FROM native_meta WHERE key = 'schema_version'"));

@@ -3,7 +3,7 @@
 ; 自更新仍由应用下载 HAM.exe；本 setup 只负责首次安装/修复。
 
 #define AppName "HAM 点名助手"
-#define AppVersion "1.0.22"
+#define AppVersion "1.0.23"
 #define AppPublisher "木东科技"
 #define AppExeName "HAM点名助手.exe"
 #define SourceExe "..\release\native-publish\HAM点名助手.exe"
@@ -14,7 +14,7 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher={#AppPublisher}
-VersionInfoVersion=1.0.22.0
+VersionInfoVersion=1.0.23.0
 DefaultDirName={localappdata}\Programs\HAM点名助手
 DefaultGroupName=HAM点名助手
 DisableProgramGroupPage=yes

@@ -12,6 +12,7 @@ using HamCheckin.Native.Core.Memory;
 using HamCheckin.Native.Core.Parsing;
 using HamCheckin.Native.Core.Storage;
 using HamCheckin.Native.Core.Storage.NativeBackups;
+using HamCheckin.Native.Core.Training;
 using HamCheckin.Native.Core.Updates;
 
 namespace HamCheckin.Native.App.ViewModels;
@@ -36,6 +37,8 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
     private readonly QuickInputDraftService _draftService = new();
     private readonly NativeUpdateService _updates;
     private readonly NativeBackupService? _nativeBackupService;
+    private readonly TrainingDataStore? _trainingStore;
+    private readonly TrainingUploadService? _trainingUpload;
     private readonly bool _loadPersistedShortcuts;
     private bool _shortcutSettingsLoaded;
     private ShortcutSettingsState _shortcutLoadState = ShortcutSettingsState.Missing;
@@ -129,6 +132,9 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
             ? null
             : new NativeBackupService(store, AppPaths.NativeBackupRoot);
         _callsignMemory = store is null ? null : new CallsignMemoryService(store);
+        _trainingStore = store is null ? null : new TrainingDataStore(store.DatabasePath);
+        _trainingUpload = _trainingStore is null ? null : new TrainingUploadService(_trainingStore);
+        Training = new TrainingViewModel(_trainingStore, _trainingUpload, () => _session?.Id);
         _updates = updates ?? new NativeUpdateService();
         _catalogDataRoot = catalogDataRoot;
         ImportLegacyDatabase = importLegacyDatabase;
@@ -262,6 +268,9 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
     public ObservableCollection<CallsignHintChip> CallsignHints { get; } = new();
     public ObservableCollection<NativeBackupManifest> NativeBackupPackages { get; } = new();
     public LanPanelViewModel LanPanel { get; }
+
+    /// <summary>训练数据设置、列表与上传接线（设置页卡片 + 「训练数据」页共用）。</summary>
+    public TrainingViewModel Training { get; }
 
     public ICommand SubmitCommand { get; }
     public ICommand SearchCatalogCommand { get; }
@@ -937,6 +946,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
             if (_store is null)
             {
                 SetNativeBackupInitializationComplete(true);
+                await Training.InitializeAsync(cancellationToken).ConfigureAwait(true);
                 IsReady = true;
                 return;
             }
@@ -961,6 +971,11 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
             var bootstrap = await Task.Run(async () =>
             {
                 await _store.InitializeAsync(cancellationToken).ConfigureAwait(false);
+                // 上次崩溃留下的 uploading 行回退为 retry_wait；只在启动时调一次（契约 §5）。
+                if (_trainingStore is not null)
+                {
+                    await _trainingStore.RecoverStaleUploadsAsync(null, cancellationToken).ConfigureAwait(false);
+                }
                 var session = await _store.GetOrCreateFirstSessionAsync(
                     RuntimeOptions.Today, cancellationToken).ConfigureAwait(false);
                 var rows = await _store.LoadRecentAsync(
@@ -991,6 +1006,19 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
             NotifyRecordListChanged();
 
             SetNativeBackupInitializationComplete(true);
+            await Training.InitializeAsync(cancellationToken).ConfigureAwait(true);
+            if (_trainingUpload is not null)
+            {
+                // 读入上次成功注册的署名签名：同一署名不再重复注册。
+                await _trainingUpload.LoadRegisteredSignatureAsync(cancellationToken).ConfigureAwait(true);
+            }
+
+            if (Training.ContributionEnabled)
+            {
+                _trainingUpload?.Start();
+                _trainingUpload?.Signal();
+            }
+
             IsReady = true;
             timer.Stop();
             StatusMessage = "本地录入已就绪";
@@ -1441,6 +1469,9 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
             }
         }
         OnPropertyChanged(nameof(RecentCheckins));
+        // 训练样本跟随字段修正（同一样本 id 覆盖并追加一条修正明细）；失败只记 Trace。
+        await Training.RecordFieldEditAsync(updated, commit.Field, commit.OldValue, cancellationToken)
+            .ConfigureAwait(true);
         StatusMessage = $"第 {updated.SequenceNo} 条已保存，仅修改 {FieldName(commit.Field)}；未识别其余内容保留";
         CheckinsChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -2462,29 +2493,39 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
         if (!isCurrentSession)
         {
             TaskSummary = $"后台已保存 {submissionSession.Name} 第 {row.SequenceNo} 条";
+        }
+        else
+        {
+            if (Checkins.All(checkin => checkin.Id != row.Id))
+            {
+                Checkins.Insert(0, row);
+            }
+            TrimRecentCheckins();
+            if (_recordsSessionId == submissionSession.Id)
+            {
+                // 并发整页刷新可能已经读回这条刚写入的记录：此时 RecordTotal 已包含它，
+                // 再 +1 会让“全部加载完成”后 CanLoadMoreRecords 永远为真。
+                if (RecordEntries.All(checkin => checkin.Id != row.Id))
+                {
+                    RecordEntries.Insert(0, row);
+                    RecordTotal += 1;
+                }
+                NotifyRecordListChanged();
+            }
+            OnPropertyChanged(nameof(RecentCheckins));
+            _session = submissionSession with { NextSequence = row.SequenceNo + 1 };
+            NextSequence = row.SequenceNo + 1;
+            OnPropertyChanged(nameof(SessionMeta));
+        }
+
+        // 训练样本采集放在输入框清空与列表合并之后：独立 SqliteConnection + 独立短事务，
+        // 数据库忙时也不拖住输入框反馈；任何异常只记 Trace，绝不改读写成功的结果（契约 §5）。
+        await Training.CaptureSubmittedAsync(submissionSession, row, raw, parsed).ConfigureAwait(true);
+        if (!isCurrentSession)
+        {
             return;
         }
 
-        if (Checkins.All(checkin => checkin.Id != row.Id))
-        {
-            Checkins.Insert(0, row);
-        }
-        TrimRecentCheckins();
-        if (_recordsSessionId == submissionSession.Id)
-        {
-            // 并发整页刷新可能已经读回这条刚写入的记录：此时 RecordTotal 已包含它，
-            // 再 +1 会让“全部加载完成”后 CanLoadMoreRecords 永远为真。
-            if (RecordEntries.All(checkin => checkin.Id != row.Id))
-            {
-                RecordEntries.Insert(0, row);
-                RecordTotal += 1;
-            }
-            NotifyRecordListChanged();
-        }
-        OnPropertyChanged(nameof(RecentCheckins));
-        _session = submissionSession with { NextSequence = row.SequenceNo + 1 };
-        NextSequence = row.SequenceNo + 1;
-        OnPropertyChanged(nameof(SessionMeta));
         StatusMessage = cleared
             ? $"第 {row.SequenceNo} 条已保存；Excel 延后批量同步"
             : $"第 {row.SequenceNo} 条已保存；当前输入在保存期间有修改，已保留原文";
@@ -2811,6 +2852,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
         _callsignMemoryCancellation?.Cancel();
         _callsignMemoryCancellation?.Dispose();
         _callsignMemoryCancellation = null;
+        _trainingUpload?.Dispose();
         await LanPanel.DisposeAsync().ConfigureAwait(false);
         if (_store is not null)
         {

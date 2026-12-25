@@ -1,0 +1,185 @@
+<Grid x:Class="HamCheckin.Native.App.Views.Pages.TrainingPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+      xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+      mc:Ignorable="d"
+      DataContextChanged="Page_DataContextChanged"
+      IsVisibleChanged="Page_IsVisibleChanged"
+      d:DesignWidth="1120" d:DesignHeight="740">
+    <Grid.Resources>
+        <Style x:Key="TrainingSectionTitle" TargetType="{x:Type TextBlock}"
+               BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="FontSize" Value="{StaticResource FontSizeBody}"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style x:Key="TrainingHint" TargetType="{x:Type TextBlock}"
+               BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="FontSize" Value="{StaticResource FontSizeSmall}"/>
+            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style x:Key="TrainingStatValue" TargetType="{x:Type TextBlock}"
+               BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="FontSize" Value="{StaticResource FontSizeInput}"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+    </Grid.Resources>
+
+    <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="*"/>
+        <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+
+    <StackPanel Grid.Row="0" Margin="0,0,0,10">
+        <TextBlock Text="训练数据" FontSize="{StaticResource FontSizeInput}" FontWeight="Bold"/>
+        <TextBlock Style="{StaticResource TrainingHint}" Margin="0,4,0,0"
+                   Text="本机样本库：提交记录产生的已确认样本、字段修正与上传队列。这里只读写训练数据，不改动点名记录。"/>
+        <WrapPanel Margin="0,10,0,0">
+            <Border Style="{StaticResource CardBorder}" Padding="12,8" Margin="0,0,8,8" MinWidth="120">
+                <TextBlock Text="{Binding Training.StatsTotalText}" Style="{StaticResource TrainingStatValue}"
+                           AutomationProperties.AutomationId="training-stat-total"/>
+            </Border>
+            <Border Style="{StaticResource CardBorder}" Padding="12,8" Margin="0,0,8,8" MinWidth="120">
+                <TextBlock Text="{Binding Training.StatsConfirmedText}" Style="{StaticResource TrainingStatValue}"
+                           AutomationProperties.AutomationId="training-stat-confirmed"/>
+            </Border>
+            <Border Style="{StaticResource CardBorder}" Padding="12,8" Margin="0,0,8,8" MinWidth="120">
+                <TextBlock Text="{Binding Training.StatsCorrectedText}" Style="{StaticResource TrainingStatValue}"
+                           AutomationProperties.AutomationId="training-stat-corrected"/>
+            </Border>
+            <Border Style="{StaticResource CardBorder}" Padding="12,8" Margin="0,0,8,8" MinWidth="120">
+                <TextBlock Text="{Binding Training.StatsPendingText}" Style="{StaticResource TrainingStatValue}"
+                           AutomationProperties.AutomationId="training-stat-pending"/>
+            </Border>
+        </WrapPanel>
+    </StackPanel>
+
+    <Border Grid.Row="1" Style="{StaticResource CardBorder}" Padding="12" Margin="0,0,0,10">
+        <StackPanel>
+            <WrapPanel>
+                <TextBlock Text="场次" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <ComboBox Width="190" Margin="0,0,14,0"
+                          ItemsSource="{Binding Training.SessionOptions}"
+                          SelectedItem="{Binding Training.SelectedSessionOption, Mode=TwoWay}"
+                          DisplayMemberPath="DisplayName"
+                          SelectionChanged="Filter_Changed"
+                          AutomationProperties.Name="场次筛选"
+                          AutomationProperties.AutomationId="training-filter-session"/>
+                <TextBlock Text="来源" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <ComboBox Width="130" Margin="0,0,14,0"
+                          ItemsSource="{Binding Training.OriginOptions}"
+                          SelectedItem="{Binding Training.SelectedOriginOption, Mode=TwoWay}"
+                          DisplayMemberPath="DisplayName"
+                          SelectionChanged="Filter_Changed"
+                          AutomationProperties.Name="来源筛选"
+                          AutomationProperties.AutomationId="training-filter-origin"/>
+                <TextBlock Text="上传状态" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <ComboBox Width="140" Margin="0,0,14,0"
+                          ItemsSource="{Binding Training.UploadStateOptions}"
+                          SelectedItem="{Binding Training.SelectedUploadStateOption, Mode=TwoWay}"
+                          DisplayMemberPath="DisplayName"
+                          SelectionChanged="Filter_Changed"
+                          AutomationProperties.Name="上传状态筛选"
+                          AutomationProperties.AutomationId="training-filter-upload"/>
+                <CheckBox Content="只看未确认" VerticalAlignment="Center" Margin="0,0,14,0"
+                          IsChecked="{Binding Training.OnlyUnconfirmed, Mode=TwoWay}"
+                          Checked="Filter_Toggled" Unchecked="Filter_Toggled"
+                          AutomationProperties.AutomationId="training-filter-unconfirmed"/>
+                <CheckBox Content="导出包含未确认" VerticalAlignment="Center"
+                          IsChecked="{Binding Training.IncludeUnconfirmedInExport, Mode=TwoWay}"
+                          AutomationProperties.AutomationId="training-export-unconfirmed"/>
+            </WrapPanel>
+            <TextBlock Text="{Binding Training.ListHint}" Style="{StaticResource TrainingHint}" Margin="0,8,0,0"
+                       AutomationProperties.AutomationId="training-list-hint"/>
+        </StackPanel>
+    </Border>
+
+    <Grid Grid.Row="2">
+        <DataGrid
+                  ItemsSource="{Binding Training.Samples}"
+                  SelectedItem="{Binding Training.SelectedSample, Mode=TwoWay}"
+                  AutoGenerateColumns="False" IsReadOnly="True"
+                  HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                  SelectionMode="Single" SelectionUnit="FullRow"
+                  AutomationProperties.Name="训练样本列表"
+                  AutomationProperties.AutomationId="training-sample-grid">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="时间" Binding="{Binding Time}" Width="110"/>
+                <DataGridTextColumn Header="呼号" Binding="{Binding Callsign}" Width="100"/>
+                <DataGridTextColumn Header="设备" Binding="{Binding Device}" Width="180"/>
+                <DataGridTextColumn Header="QTH" Binding="{Binding Qth}" Width="*"/>
+                <DataGridTextColumn Header="来源" Binding="{Binding Origin}" Width="70"/>
+                <DataGridTextColumn Header="确认" Binding="{Binding ConfirmedLabel}" Width="70"/>
+                <DataGridTextColumn Header="上传状态" Binding="{Binding UploadStateLabel}" Width="90"/>
+            </DataGrid.Columns>
+        </DataGrid>
+        <Border IsHitTestVisible="False" Padding="18" MaxWidth="520" VerticalAlignment="Center"
+                HorizontalAlignment="Center" Background="{DynamicResource SidebarBrush}"
+                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="10">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Training.IsEmpty}" Value="True">
+                            <Setter Property="Visibility" Value="Visible"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <TextBlock Text="{Binding Training.EmptyStateText}" TextWrapping="Wrap" TextAlignment="Center"
+                       AutomationProperties.AutomationId="training-empty-state"/>
+        </Border>
+    </Grid>
+
+    <StackPanel Grid.Row="3" Margin="0,10,0,0">
+        <WrapPanel>
+            <Button Content="刷新" Command="{Binding Training.RefreshCommand}" Style="{StaticResource BaseButton}"
+                    Margin="0,0,6,0" AutomationProperties.AutomationId="training-refresh"/>
+            <Button x:Name="EditSampleButton" Content="编辑选中" Style="{StaticResource BaseButton}"
+                    Margin="0,0,6,0" Click="EditSample_Click"
+                    IsEnabled="{Binding Training.HasSelection}"
+                    AutomationProperties.AutomationId="training-edit"/>
+            <Button x:Name="DeleteSampleButton" Content="删除选中" Style="{StaticResource BaseButton}"
+                    Margin="0,0,6,0" Click="DeleteSample_Click"
+                    IsEnabled="{Binding Training.HasSelection}"
+                    ToolTip="只删本地训练样本，不动点名记录。"
+                    AutomationProperties.AutomationId="training-delete"/>
+            <Button Content="撤回选中" Style="{StaticResource BaseButton}" Margin="0,0,6,0"
+                    Click="Withdraw_Click"
+                    IsEnabled="{Binding Training.CanWithdrawSelected}"
+                    ToolTip="仅「已通过」「重复」的样本可撤回；服务端只标记为撤回（不再用于训练），不删除记录。"
+                    AutomationProperties.AutomationId="training-withdraw"/>
+            <Button Content="清空全部" Style="{StaticResource BaseButton}" Margin="0,0,6,0"
+                    Click="ClearAll_Click"
+                    AutomationProperties.AutomationId="training-clear-all"/>
+            <Button Content="导出 JSONL" Style="{StaticResource BaseButton}" Margin="0,0,6,0"
+                    Click="Export_Click"
+                    AutomationProperties.AutomationId="training-export"/>
+            <Button Content="按当前场次导出" Style="{StaticResource BaseButton}" Margin="0,0,6,0"
+                    Click="ExportSession_Click"
+                    AutomationProperties.AutomationId="training-export-session"/>
+            <Button Content="立即上传" Command="{Binding Training.UploadNowCommand}"
+                    Style="{StaticResource PrimaryButton}" Margin="0,0,6,0"
+                    AutomationProperties.AutomationId="training-upload-now"/>
+            <Button Content="重试失败项" Command="{Binding Training.RetryFailedCommand}"
+                    Style="{StaticResource BaseButton}" Margin="0,0,6,0"
+                    IsEnabled="{Binding Training.HasFailedSamples}"
+                    ToolTip="把上传失败的样本重新排队（自动重试次数归零）；没有失败样本时不可用。"
+                    AutomationProperties.AutomationId="training-retry-failed"/>
+            <Button Content="暂停贡献" Style="{StaticResource BaseButton}"
+                    Click="PauseContribution_Click"
+                    AutomationProperties.AutomationId="training-pause-contribution"/>
+        </WrapPanel>
+        <TextBlock Text="{Binding Training.ContributionStatusText}" Style="{StaticResource TrainingHint}"
+                   Margin="0,8,0,0" AutomationProperties.AutomationId="training-contribution-status"/>
+        <TextBlock Text="{Binding Training.ContributorStatsText}" Style="{StaticResource TrainingHint}"
+                   Margin="0,4,0,0" AutomationProperties.AutomationId="training-contributor-stats"/>
+        <TextBlock Text="{Binding Training.PageStatus}" Style="{StaticResource TrainingHint}"
+                   Margin="0,4,0,0" AutomationProperties.AutomationId="training-page-status"/>
+        <TextBlock Style="{StaticResource TrainingHint}" Margin="0,4,0,0"
+                   Text="逐条上传状态仅来自本次运行与队列统计；未确认样本不会标成已确认。本版本界面不含任何推理或自动识别能力。"/>
+    </StackPanel>
+</Grid>

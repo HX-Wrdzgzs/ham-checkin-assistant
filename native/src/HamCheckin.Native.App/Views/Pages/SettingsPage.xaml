@@ -5,6 +5,7 @@
       xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
       mc:Ignorable="d"
       DataContextChanged="Page_DataContextChanged"
+      Loaded="Page_Loaded"
       d:DesignWidth="1120" d:DesignHeight="740">
     <Grid.Resources>
         <!-- 局部样式一律基于全局隐式 TextBlock 样式，避免覆盖 P0 字体令牌。 -->
@@ -42,6 +43,74 @@
                     <TextBlock Grid.Column="1" Text="{Binding DatabasePath}" TextWrapping="Wrap"
                                VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"/>
                 </Grid>
+            </Border>
+
+            <Border Style="{StaticResource CardBorder}" Padding="15" Margin="0,0,0,10">
+                <StackPanel>
+                    <TextBlock Text="模型训练数据" Style="{StaticResource SettingsSectionTitle}"/>
+                    <TextBlock Style="{StaticResource SettingsHint}" Margin="0,4,0,0"
+                               Text="训练样本只保存在本机，可随时关闭、导出或删除，不影响点名与导出。"/>
+                    <CheckBox x:Name="CaptureToggle" Content="训练数据收集" Margin="0,10,0,0"
+                              Click="CaptureToggle_Click"
+                              AutomationProperties.Name="训练数据收集"
+                              AutomationProperties.AutomationId="training-capture-toggle"/>
+                    <TextBlock Text="{Binding Training.CaptureHintText}" Style="{StaticResource SettingsHint}"
+                               Margin="0,4,0,0" AutomationProperties.AutomationId="training-capture-hint"/>
+
+                    <TextBlock Text="服务地址" FontSize="{StaticResource FontSizeSmall}"
+                               Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0"/>
+                    <Grid Margin="0,2,0,0">
+                        <TextBox x:Name="EndpointBox" Style="{StaticResource InputTextBox}"
+                                 Text="{Binding Training.Endpoint, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                 LostFocus="EndpointBox_LostFocus"
+                                 AutomationProperties.Name="训练数据服务地址"
+                                 AutomationProperties.AutomationId="training-endpoint"/>
+                        <TextBlock Text="https://hamtrain.&lt;子域&gt;.workers.dev" IsHitTestVisible="False"
+                                   Margin="9,0,0,0" VerticalAlignment="Center"
+                                   FontSize="{StaticResource FontSizeSmall}"
+                                   Foreground="{DynamicResource MutedBrush}"
+                                   AutomationProperties.AutomationId="training-endpoint-placeholder">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Training.Endpoint}" Value="">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
+                    <TextBlock Text="{Binding Training.EndpointError}" Style="{StaticResource SettingsHint}"
+                               Margin="0,4,0,0" AutomationProperties.AutomationId="training-endpoint-status"/>
+
+                    <CheckBox x:Name="ContributionToggle" Content="参与众包贡献" Margin="0,10,0,0"
+                              Click="ContributionToggle_Click"
+                              AutomationProperties.Name="参与众包贡献"
+                              AutomationProperties.AutomationId="training-contribution-toggle"/>
+                    <TextBlock Style="{StaticResource SettingsHint}" Margin="0,4,0,0"
+                               Text="需先开启收集、填写合法 https 服务地址并同意隐私说明；可随时暂停，暂停即清空待上传队列。"/>
+
+                    <TextBlock Text="贡献者呼号（可选）" FontSize="{StaticResource FontSizeSmall}"
+                               Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0"/>
+                    <TextBox x:Name="ContributorCallsignBox" Style="{StaticResource InputTextBox}" Margin="0,2,0,0"
+                             Text="{Binding Training.ContributorCallsign, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                             LostFocus="ContributorCallsignBox_LostFocus"
+                             AutomationProperties.Name="贡献者呼号"
+                             AutomationProperties.AutomationId="training-contributor-callsign"/>
+
+                    <CheckBox x:Name="PublicCallsignToggle" Content="公开展示我的呼号" Margin="0,10,0,0"
+                              Click="PublicCallsignToggle_Click"
+                              AutomationProperties.Name="公开展示我的呼号"
+                              AutomationProperties.AutomationId="training-public-callsign"/>
+                    <TextBlock Text="{Binding Training.ContributionStatusText}" Style="{StaticResource SettingsHint}"
+                               Margin="0,10,0,0" AutomationProperties.AutomationId="training-status-line"/>
+                    <TextBlock Text="{Binding Training.ContributorStatsText}" Style="{StaticResource SettingsHint}"
+                               Margin="0,4,0,0" AutomationProperties.AutomationId="training-contributor-line"/>
+                    <TextBlock Text="{Binding Training.PageStatus}" Style="{StaticResource SettingsHint}"
+                               Margin="0,4,0,0" AutomationProperties.AutomationId="training-settings-status"/>
+                </StackPanel>
             </Border>
 
             <Border x:Name="LegacyImportDiagnosticCard" Style="{StaticResource CardBorder}"

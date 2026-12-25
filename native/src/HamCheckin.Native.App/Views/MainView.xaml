@@ -46,6 +46,9 @@
                     <RadioButton GroupName="Navigation" Style="{StaticResource NavRadio}" Tag="Lan" Checked="Nav_Checked" AutomationProperties.Name="连接手机" AutomationProperties.AutomationId="nav-lan" ToolTip="连接手机">
                         <StackPanel Orientation="Horizontal"><TextBlock Text="☎" Width="25"/><TextBlock x:Name="LanNavLabel" Text="连接手机"/></StackPanel>
                     </RadioButton>
+                    <RadioButton GroupName="Navigation" Style="{StaticResource NavRadio}" Tag="Training" Checked="Nav_Checked" AutomationProperties.Name="训练数据" AutomationProperties.AutomationId="nav-training" ToolTip="训练数据">
+                        <StackPanel Orientation="Horizontal"><TextBlock Text="◈" Width="25"/><TextBlock x:Name="TrainingNavLabel" Text="训练数据"/></StackPanel>
+                    </RadioButton>
                     <RadioButton GroupName="Navigation" Style="{StaticResource NavRadio}" Tag="Settings" Checked="Nav_Checked" AutomationProperties.Name="设置" ToolTip="设置">
                         <StackPanel Orientation="Horizontal"><TextBlock Text="⚙" Width="25"/><TextBlock x:Name="SettingsNavLabel" Text="设置"/></StackPanel>
                     </RadioButton>
@@ -93,6 +96,7 @@
                 <pages:CatalogPage x:Name="CatalogPage" Tag="Catalog" Visibility="Collapsed"/>
                 <pages:RecordingPage x:Name="RecordingPage" Tag="Recording" Visibility="Collapsed"/>
                 <pages:LanPage x:Name="LanPage" Tag="Lan" Visibility="Collapsed"/>
+                <pages:TrainingPage x:Name="TrainingPage" Tag="Training" Visibility="Collapsed"/>
                 <pages:SettingsPage x:Name="SettingsPage" Tag="Settings" Visibility="Collapsed"/>
             </Grid>
 

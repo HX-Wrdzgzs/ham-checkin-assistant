@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
@@ -12,7 +13,9 @@ namespace HamCheckin.Native.App.Views.Pages;
 public partial class SettingsPage : Grid
 {
     private MainViewModel? _viewModel;
+    private TrainingViewModel? _training;
     private bool _changingThemePreference;
+    private bool _syncingTrainingControls;
 
     public SettingsPage()
     {
@@ -23,8 +26,163 @@ public partial class SettingsPage : Grid
         ThemePreferenceComboBox.SelectionChanged += ThemePreferenceComboBox_SelectionChanged;
     }
 
-    private void Page_DataContextChanged(object sender, DependencyPropertyChangedEventArgs e) =>
+    private void Page_DataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
         _viewModel = e.NewValue as MainViewModel;
+        AttachTraining(_viewModel?.Training);
+    }
+
+    private void Page_Loaded(object sender, RoutedEventArgs e) => SyncTrainingControls();
+
+    private void AttachTraining(TrainingViewModel? training)
+    {
+        if (_training is not null)
+        {
+            _training.PropertyChanged -= Training_PropertyChanged;
+        }
+
+        _training = training;
+        if (_training is not null)
+        {
+            _training.PropertyChanged += Training_PropertyChanged;
+        }
+
+        SyncTrainingControls();
+    }
+
+    private void Training_PropertyChanged(object? sender, PropertyChangedEventArgs e) => SyncTrainingControls();
+
+    /// <summary>开关与文本框只跟随 ViewModel：任何失败后一律以 ViewModel 的状态为准。</summary>
+    private void SyncTrainingControls()
+    {
+        if (_training is null || CaptureToggle is null || EndpointBox is null)
+        {
+            return;
+        }
+
+        _syncingTrainingControls = true;
+        try
+        {
+            CaptureToggle.IsChecked = _training.CaptureEnabled;
+            ContributionToggle.IsChecked = _training.ContributionEnabled;
+            ContributionToggle.IsEnabled = _training.CanToggleContribution;
+            PublicCallsignToggle.IsChecked = _training.PublicCallsign;
+            PublicCallsignToggle.IsEnabled = _training.CanTogglePublicCallsign;
+            if (!string.Equals(EndpointBox.Text, _training.Endpoint, StringComparison.Ordinal))
+            {
+                EndpointBox.Text = _training.Endpoint;
+            }
+
+            if (!string.Equals(ContributorCallsignBox.Text, _training.ContributorCallsign, StringComparison.Ordinal))
+            {
+                ContributorCallsignBox.Text = _training.ContributorCallsign;
+            }
+        }
+        finally
+        {
+            _syncingTrainingControls = false;
+        }
+    }
+
+    private async void CaptureToggle_Click(object sender, RoutedEventArgs e)
+    {
+        if (_syncingTrainingControls || _training is null)
+        {
+            return;
+        }
+
+        await _training.ApplyCaptureAsync(CaptureToggle.IsChecked == true);
+        SyncTrainingControls();
+    }
+
+    private async void ContributionToggle_Click(object sender, RoutedEventArgs e)
+    {
+        if (_syncingTrainingControls || _training is null)
+        {
+            return;
+        }
+
+        if (ContributionToggle.IsChecked != true)
+        {
+            await _training.PauseContributionAsync();
+            SyncTrainingControls();
+            return;
+        }
+
+        var owner = Window.GetWindow(this);
+        if (!_training.CanEnableContribution)
+        {
+            MessageBox.Show(owner,
+                "开启众包贡献需要：训练数据收集已开启，且服务地址是可解析的 https 地址。",
+                "无法开启众包贡献", MessageBoxButton.OK, MessageBoxImage.Information);
+            SyncTrainingControls();
+            return;
+        }
+
+        // 同意只问一次：已记录 consent_version 后不再重复打断用户。
+        if (_training.RequiresConsent
+            && MessageBox.Show(owner, ConsentNotice, "众包贡献隐私确认",
+                MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK)
+        {
+            SyncTrainingControls();
+            return;
+        }
+
+        if (!await _training.EnableContributionAsync())
+        {
+            MessageBox.Show(owner, _training.PageStatus, "未能开启众包贡献",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+
+        SyncTrainingControls();
+    }
+
+    private async void PublicCallsignToggle_Click(object sender, RoutedEventArgs e)
+    {
+        if (_syncingTrainingControls || _training is null)
+        {
+            return;
+        }
+
+        await _training.ApplyPublicCallsignAsync(PublicCallsignToggle.IsChecked == true);
+        SyncTrainingControls();
+    }
+
+    private async void EndpointBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (_training is null)
+        {
+            return;
+        }
+
+        EndpointBox.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
+        await _training.ApplyEndpointAsync();
+        SyncTrainingControls();
+    }
+
+    private async void ContributorCallsignBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (_training is null)
+        {
+            return;
+        }
+
+        ContributorCallsignBox.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
+        await _training.ApplyContributorCallsignAsync();
+        SyncTrainingControls();
+    }
+
+    private const string ConsentNotice =
+        """
+        开启众包贡献后，本机会上传以下内容：
+        · 七字段：呼号、QTH、设备、天线、功率、信号、备注
+        · 原始输入与未识别原文（自由文本已在上传前打码：手机号 / 身份证 / QQ 或微信 / 邮箱替换为 <redacted>，备注截断 120 字符）
+        · 解析来源、解析器版本、确认与修正记录
+        不会上传：场次名称、本机路径、数据库路径、日志、任何令牌。
+        你可以随时暂停（立即生效并清空待上传队列），也可以撤回已上传的样本。
+
+        确认已阅读并同意后才会开始上传。
+        """;
 
     internal void ClearLegacyDiagnostic()
     {
