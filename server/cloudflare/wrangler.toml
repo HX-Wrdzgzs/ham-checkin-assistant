@@ -19,7 +19,7 @@ workers_dev = true
 [[d1_databases]]
 binding = "DB"
 database_name = "hamtrain"
-database_id = "<DATABASE_ID>"
+database_id = "9681fd9f-5f28-4359-8177-82ba204759d2"
 # 迁移脚本目录（相对本文件）。`npx wrangler d1 migrations apply hamtrain --remote` 读取这里。
 migrations_dir = "migrations"
 
