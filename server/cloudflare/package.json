@@ -1,0 +1,12 @@
+{
+  "name": "hamtrain-cloudflare",
+  "version": "0.0.0",
+  "private": true,
+  "description": "HAM 点名助手 · 众包训练数据接收服务（Cloudflare Workers + D1）",
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"tests/*.test.mjs\"",
+    "dev": "npx wrangler dev",
+    "deploy": "npx wrangler deploy"
+  }
+}

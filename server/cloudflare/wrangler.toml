@@ -1,0 +1,32 @@
+# HAM 点名助手 · 众包训练数据接收服务（Cloudflare Workers + D1）
+#
+# 部署前必须替换的占位符：
+#   <DATABASE_ID> —— 运行 `npx wrangler d1 create hamtrain` 后输出里的 database_id
+#                    （形如 8f14e45f-ceea-167a-5a36-dedd4bea2543，不是数据库名字，也不是账号 ID）
+#
+# 可以留空的：account_id。`npx wrangler login` 之后 wrangler 使用登录账号；
+# 一个账号下只有一个账号时才不需要填。
+#
+# 敏感值一律用 `npx wrangler secret put <NAME>` 写入，不要写进本文件、不要提交：
+#   ADMIN_TOKEN      管理端 Bearer 令牌（不配置时管理端点一律 401）
+#   RATE_LIMIT_SALT  IP 限流哈希的盐（不配置时 register 端点返回 503）
+
+name = "hamtrain"
+main = "src/index.js"
+compatibility_date = "2025-11-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "hamtrain"
+database_id = "<DATABASE_ID>"
+# 迁移脚本目录（相对本文件）。`npx wrangler d1 migrations apply hamtrain --remote` 读取这里。
+migrations_dir = "migrations"
+
+# 非敏感配置。当前无必需变量：一切可调参数均在 src/validate.js、src/ratelimit.js 的常量里。
+[vars]
+
+# 每天 03:17 UTC 清理过期的限流窗口（保留 3 天，见 src/index.js 的 scheduled）。
+# 免费套餐允许 cron triggers；时间故意避开整点，减少与其他任务撞车。
+[triggers]
+crons = ["17 3 * * *"]
