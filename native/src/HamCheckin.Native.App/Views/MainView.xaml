@@ -98,7 +98,7 @@
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="{Binding SessionTitle}" FontSize="{DynamicResource FontSizeTitle}" FontWeight="Bold"/>
                             <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="{StaticResource ControlCornerRadius}" Padding="9,3" Margin="10,0,0,0">
-                                <TextBlock Text="{Binding SessionStatus}" FontSize="{DynamicResource FontSizeLabel}" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold"/>
+                                <TextBlock Text="{Binding SessionStatus}" FontSize="{DynamicResource FontSizeLabel}" Foreground="{DynamicResource AccentOnSoftBrush}" FontWeight="SemiBold"/>
                             </Border>
                         </StackPanel>
                         <TextBlock Text="{Binding SessionMeta}" Margin="0,5,0,0" FontSize="{DynamicResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis"/>

@@ -168,6 +168,7 @@ public sealed class ThemeService : IDisposable
             Add("MutedBrush", windowText);
             Add("AccentBrush", highlight);
             Add("AccentSoftBrush", highlight);
+            Add("AccentOnSoftBrush", highlightText);
             Add("AccentTextBrush", highlightText);
             Add("SuccessBrush", windowText);
             Add("SuccessSoftBrush", window);
@@ -233,6 +234,7 @@ public sealed class ThemeService : IDisposable
         Add("MutedBrush", muted);
         Add("AccentBrush", accent);
         Add("AccentSoftBrush", accentSoft);
+        Add("AccentOnSoftBrush", accent);
         Add("AccentTextBrush", accentText);
         Add("SuccessBrush", success);
         Add("SuccessSoftBrush", successSoft);

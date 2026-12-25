@@ -29,6 +29,7 @@ public sealed class ThemeServiceTests
         "TextBrush",
         "MutedBrush",
         "AccentBrush",
+        "AccentOnSoftBrush",
         "AccentSoftBrush",
         "AccentTextBrush",
         "SuccessBrush",
