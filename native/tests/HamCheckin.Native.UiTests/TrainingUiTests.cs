@@ -250,6 +250,74 @@ public sealed class TrainingUiTests
         });
     }
 
+    [Fact]
+    public Task TrainingPageExposesLoadingOverlayAndShowsEmptyStateOnlyWhenIdle()
+    {
+        var root = CreateRoot();
+        var previousRootWasOverridden = AppPaths.IsOverridden;
+        var previousRoot = AppPaths.Root;
+        var previousNetworkMode = RuntimeOptions.DisableNetwork;
+
+        return RunOnUiThreadAsync(async () =>
+        {
+            MainViewModel? viewModel = null;
+            MainView? view = null;
+            Window? window = null;
+            try
+            {
+                AppPaths.ConfigureDataRoot(root);
+                RuntimeOptions.Configure(disableNetwork: true, storeDelayMilliseconds: 0);
+                var store = new NativeStore(AppPaths.NativeDatabasePath);
+                await store.InitializeAsync();
+
+                viewModel = CreateViewModel(root, store);
+                await viewModel.InitializeAsync();
+                await AwaitStartupAsync(viewModel);
+                view = new MainView { DataContext = viewModel };
+                window = new Window
+                {
+                    Width = 1_440,
+                    Height = 900,
+                    WindowStyle = WindowStyle.None,
+                    ShowInTaskbar = false,
+                    Content = view
+                };
+                window.Show();
+                window.UpdateLayout();
+                view.ShowPage("Training");
+                await RefreshBindingsAsync(view);
+                await viewModel.Training.ReloadAsync();
+                await WaitUntilAsync(() => !viewModel!.Training.IsLoading);
+                await RefreshBindingsAsync(view);
+
+                var page = Assert.IsType<TrainingPage>(view.FindName("TrainingPage"));
+                Assert.Equal(Visibility.Visible, page.Visibility);
+
+                var loadingOverlay = FindByAutomationId<Border>(page, "training-loading");
+                Assert.NotNull(loadingOverlay);
+                Assert.Equal(Visibility.Collapsed, loadingOverlay!.Visibility);
+
+                var emptyState = FindByAutomationId<TextBlock>(page, "training-empty-state");
+                Assert.NotNull(emptyState);
+                Assert.True(emptyState!.IsVisible, "空库且非加载时，空态提示应可见。");
+                Assert.True(viewModel.Training.IsEmpty);
+                Assert.False(viewModel.Training.IsLoading);
+            }
+            finally
+            {
+                window?.Close();
+                view?.Dispose();
+                if (viewModel is not null)
+                {
+                    await viewModel.DisposeAsync();
+                }
+
+                ResetRuntime(previousNetworkMode, previousRootWasOverridden, previousRoot);
+                Cleanup(root);
+            }
+        });
+    }
+
     private static TrainingSample BuildSample(string sampleId, long sessionId, string callsign)
     {
         var fields = new[] { "callsign", "qth", "device", "antenna", "power", "signal", "note" };
@@ -309,6 +377,23 @@ public sealed class TrainingUiTests
 
     private static async Task RefreshBindingsAsync(MainView view) =>
         await view.Dispatcher.InvokeAsync(view.UpdateLayout, DispatcherPriority.ApplicationIdle);
+
+    /// <summary>有界等待：每次让出一次调度器再复查条件，绝不 sleep 死等。</summary>
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+        while (DateTime.UtcNow < deadline)
+        {
+            if (condition())
+            {
+                return;
+            }
+
+            await Dispatcher.Yield(DispatcherPriority.Background);
+        }
+
+        Assert.Fail("条件未在 10 秒内满足。");
+    }
 
     /// <summary>有界等待：每次让出一次调度器再读库，绝不 sleep 死等。</summary>
     private static async Task WaitForSettingAsync(

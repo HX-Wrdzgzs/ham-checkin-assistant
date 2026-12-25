@@ -88,6 +88,28 @@ public sealed class UiTokenContractTests
     [Fact]
     public void EveryTokenUsedByXamlOrTheStateContractExistsInAllThemes()
     {
+        // 字号/文本度量令牌住在 App.xaml（随 Windows 文本缩放），不进主题色板；其余引用键必须是主题 Brush。
+        string[] metricKeys =
+        [
+            "FontSizeBody",
+            "FontSizeSmall",
+            "FontSizeInput",
+            "FontSizeCaption",
+            "FontSizeLabel",
+            "FontSizeBodyLarge",
+            "FontSizeEmphasis",
+            "FontSizeSectionTitle",
+            "FontSizeTitle",
+            "FontSizeDisplay",
+            "FontSizeHero",
+            "LineHeightCaption",
+            "ControlMinHeight",
+            "CheckBoxMinHeight",
+            "DataGridRowHeight",
+            "DataGridHeaderHeight",
+            "SessionInputHeight"
+        ];
+
         var referenced = ReadXamlFiles()
             .SelectMany(path => DynamicResourceReference.Matches(File.ReadAllText(path)))
             .Select(match => match.Groups[1].Value)
@@ -96,15 +118,31 @@ public sealed class UiTokenContractTests
             .OrderBy(key => key, StringComparer.Ordinal)
             .ToArray();
 
-        Assert.True(referenced.Length >= 25,
-            $"XAML/状态合同应至少引用 25 个语义 token，实际 {referenced.Length} 个。");
+        var metricReferenced = referenced.Where(metricKeys.Contains).ToArray();
+        var brushReferenced = referenced.Where(key => !metricKeys.Contains(key)).ToArray();
+
+        Assert.True(brushReferenced.Length >= 25,
+            $"XAML/状态合同应至少引用 25 个 Brush 语义 token，实际 {brushReferenced.Length} 个。");
+        Assert.True(metricReferenced.Length >= 10,
+            $"XAML 应至少引用 10 个字号/度量 token（DynamicResource），实际 {metricReferenced.Length} 个。");
 
         _fixture.Run(() =>
         {
+            var resources = Application.Current!.Resources;
+            foreach (var key in metricKeys)
+            {
+                Assert.True(resources.Contains(key), $"App.xaml 缺少字号/度量 token：{key}");
+                Assert.IsType<double>(resources[key]);
+            }
+
             foreach (var theme in Themes)
             {
                 var palette = ThemeService.CreateThemeDictionary(theme);
-                foreach (var key in referenced)
+                foreach (var key in metricKeys)
+                {
+                    Assert.False(palette.Contains(key), $"{theme} 调色板不应包含字号/度量 token：{key}");
+                }
+                foreach (var key in brushReferenced)
                 {
                     Assert.True(palette.Contains(key), $"{theme} 调色板缺少 XAML/状态合同引用的 token：{key}");
                     Assert.IsAssignableFrom<Brush>(palette[key]);

@@ -18,6 +18,7 @@ public partial class AboutWindow : Window, IDisposable
     public AboutWindow(NativeUpdateService? updates = null)
     {
         InitializeComponent();
+        WindowPlacement.Attach(this);
         SourceInitialized += (_, _) => WindowsBackdrop.Apply(this);
         _updates = updates ?? new NativeUpdateService();
         CurrentVersionText.Text = NativeVersion.Current;

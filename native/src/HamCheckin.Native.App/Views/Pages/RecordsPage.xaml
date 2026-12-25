@@ -10,21 +10,21 @@
         <!-- 局部样式一律基于全局隐式 TextBlock 样式，避免覆盖 P0 字体令牌。 -->
         <Style x:Key="RecordsPageTitle" TargetType="{x:Type TextBlock}"
                BasedOn="{StaticResource {x:Type TextBlock}}">
-            <Setter Property="FontSize" Value="{StaticResource FontSizeInput}"/>
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeInput}"/>
             <Setter Property="FontWeight" Value="Bold"/>
         </Style>
         <Style x:Key="RecordsMutedText" TargetType="{x:Type TextBlock}"
                BasedOn="{StaticResource {x:Type TextBlock}}">
-            <Setter Property="FontSize" Value="{StaticResource FontSizeSmall}"/>
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeSmall}"/>
             <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
         </Style>
         <Style x:Key="RecordsValueText" TargetType="{x:Type TextBlock}"
                BasedOn="{StaticResource {x:Type TextBlock}}">
-            <Setter Property="FontSize" Value="{StaticResource FontSizeBody}"/>
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeBody}"/>
         </Style>
         <Style x:Key="RecordsSectionLabel" TargetType="{x:Type TextBlock}"
                BasedOn="{StaticResource {x:Type TextBlock}}">
-            <Setter Property="FontSize" Value="{StaticResource FontSizeSmall}"/>
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeSmall}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
         </Style>
     </Grid.Resources>

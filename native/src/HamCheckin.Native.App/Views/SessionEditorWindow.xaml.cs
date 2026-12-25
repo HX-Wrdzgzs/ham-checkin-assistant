@@ -22,6 +22,7 @@ public partial class SessionEditorWindow : Window
     {
         _isNew = session is null;
         InitializeComponent();
+        WindowPlacement.Attach(this);
         SourceInitialized += (_, _) => WindowsBackdrop.Apply(this);
         TitleText.Text = _isNew ? "新建场次" : "编辑场次信息";
         NameBox.Text = session?.Name ?? "第1场点名";

@@ -10,18 +10,18 @@
     <Grid.Resources>
         <Style x:Key="TrainingSectionTitle" TargetType="{x:Type TextBlock}"
                BasedOn="{StaticResource {x:Type TextBlock}}">
-            <Setter Property="FontSize" Value="{StaticResource FontSizeBody}"/>
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeBody}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
         </Style>
         <Style x:Key="TrainingHint" TargetType="{x:Type TextBlock}"
                BasedOn="{StaticResource {x:Type TextBlock}}">
-            <Setter Property="FontSize" Value="{StaticResource FontSizeSmall}"/>
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeSmall}"/>
             <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
         <Style x:Key="TrainingStatValue" TargetType="{x:Type TextBlock}"
                BasedOn="{StaticResource {x:Type TextBlock}}">
-            <Setter Property="FontSize" Value="{StaticResource FontSizeInput}"/>
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeInput}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
         </Style>
     </Grid.Resources>
@@ -34,7 +34,7 @@
     </Grid.RowDefinitions>
 
     <StackPanel Grid.Row="0" Margin="0,0,0,10">
-        <TextBlock Text="训练数据" FontSize="{StaticResource FontSizeInput}" FontWeight="Bold"/>
+        <TextBlock Text="训练数据" FontSize="{DynamicResource FontSizeInput}" FontWeight="Bold"/>
         <TextBlock Style="{StaticResource TrainingHint}" Margin="0,4,0,0"
                    Text="本机样本库：提交记录产生的已确认样本、字段修正与上传队列。这里只读写训练数据，不改动点名记录。"/>
         <WrapPanel Margin="0,10,0,0">
@@ -118,19 +118,44 @@
         </DataGrid>
         <Border IsHitTestVisible="False" Padding="18" MaxWidth="520" VerticalAlignment="Center"
                 HorizontalAlignment="Center" Background="{DynamicResource SidebarBrush}"
-                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="10">
+                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlCornerRadius}">
             <Border.Style>
                 <Style TargetType="Border">
                     <Setter Property="Visibility" Value="Collapsed"/>
                     <Style.Triggers>
-                        <DataTrigger Binding="{Binding Training.IsEmpty}" Value="True">
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding Training.IsEmpty}" Value="True"/>
+                                <Condition Binding="{Binding Training.IsLoading}" Value="False"/>
+                            </MultiDataTrigger.Conditions>
                             <Setter Property="Visibility" Value="Visible"/>
-                        </DataTrigger>
+                        </MultiDataTrigger>
                     </Style.Triggers>
                 </Style>
             </Border.Style>
             <TextBlock Text="{Binding Training.EmptyStateText}" TextWrapping="Wrap" TextAlignment="Center"
                        AutomationProperties.AutomationId="training-empty-state"/>
+        </Border>
+        <Border Background="{DynamicResource OverlayScrimBrush}"
+                AutomationProperties.AutomationId="training-loading"
+                AutomationProperties.LiveSetting="Polite">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Training.IsLoading}" Value="True">
+                            <Setter Property="Visibility" Value="Visible"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <Border Style="{StaticResource StateBanner.Info}" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel>
+                    <ProgressBar IsIndeterminate="True" Width="180"/>
+                    <TextBlock Text="正在读取训练数据…" Style="{StaticResource TrainingHint}"
+                               HorizontalAlignment="Center" Margin="0,8,0,0"/>
+                </StackPanel>
+            </Border>
         </Border>
     </Grid>
 
@@ -177,8 +202,33 @@
                    Margin="0,8,0,0" AutomationProperties.AutomationId="training-contribution-status"/>
         <TextBlock Text="{Binding Training.ContributorStatsText}" Style="{StaticResource TrainingHint}"
                    Margin="0,4,0,0" AutomationProperties.AutomationId="training-contributor-stats"/>
-        <TextBlock Text="{Binding Training.PageStatus}" Style="{StaticResource TrainingHint}"
-                   Margin="0,4,0,0" AutomationProperties.AutomationId="training-page-status"/>
+        <Border Margin="0,4,0,0">
+            <Border.Style>
+                <Style TargetType="Border" BasedOn="{StaticResource StateBanner.Error}">
+                    <Setter Property="BorderThickness" Value="0"/>
+                    <Setter Property="Padding" Value="0"/>
+                    <Setter Property="Background" Value="Transparent"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Training.HasError}" Value="True">
+                            <Setter Property="BorderThickness" Value="1"/>
+                            <Setter Property="Padding" Value="{StaticResource StateBannerPadding}"/>
+                            <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <TextBlock Text="{Binding Training.PageStatus}" AutomationProperties.AutomationId="training-page-status">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock" BasedOn="{StaticResource TrainingHint}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Training.HasError}" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+        </Border>
         <TextBlock Style="{StaticResource TrainingHint}" Margin="0,4,0,0"
                    Text="逐条上传状态仅来自本次运行与队列统计；未确认样本不会标成已确认。本版本界面不含任何推理或自动识别能力。"/>
     </StackPanel>

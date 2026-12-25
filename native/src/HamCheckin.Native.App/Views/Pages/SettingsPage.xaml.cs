@@ -346,7 +346,8 @@ internal sealed class ShortcutCaptureWindow : Window
         SetResourceReference(Window.BackgroundProperty, "AppBackgroundBrush");
         var panel = new StackPanel { Margin = new Thickness(18) };
         panel.Children.Add(new TextBlock { Text = "请直接按下新的快捷键组合（Esc 取消）", Margin = new Thickness(0, 0, 0, 12) });
-        _display = new TextBlock { Text = "等待按键…", FontSize = 22, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center };
+        _display = new TextBlock { Text = "等待按键…", FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center };
+        _display.SetResourceReference(TextBlock.FontSizeProperty, "FontSizeHero");
         _display.SetResourceReference(TextBlock.ForegroundProperty, "AccentBrush");
         panel.Children.Add(_display);
         Content = panel;

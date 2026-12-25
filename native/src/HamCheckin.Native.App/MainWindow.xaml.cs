@@ -15,6 +15,7 @@ public partial class MainWindow : Window, IDisposable
     public MainWindow()
     {
         InitializeComponent();
+        WindowPlacement.Attach(this);
         DataContextChanged += MainWindow_DataContextChanged;
         SourceInitialized += (_, _) => WindowsBackdrop.Apply(this);
         SourceInitialized += MainWindow_SourceInitialized;

@@ -7,7 +7,7 @@
 - **[PROPOSED]** 以 Windows 桌面现场工具为目标：简洁、表格 / 列表优先、键盘优先、主输入先于装饰；参考 Windows Fluent 的清晰层级、焦点和系统行为，不复制任何产品页面。
 - **[PROPOSED]** 单一品牌强调色；成功、警告、错误色只表达对应语义。少用容器分组，不用网页式 Hero、大统计卡、装饰卡片、强渐变、玻璃、发光、厚边框、巨大圆角 / 重阴影或 Emoji 代替图标。
 - **[USER_APPROVED]** 三种主题（FollowSystem / Light / Dark）是已确定要求，新安装默认 FollowSystem；浅色 / 深色仍可由用户选择。精确色值和组件细节另按实现时对比度与平台验收，不视为已通过。
-- **[CURRENT STATIC FACT]** 当前实现固定浅色；固定浅色不是三主题或全软件 UI 合同完成的证据。
+- **[CURRENT STATIC FACT · 2026-12-25 复核]** 三主题机制已存在（本节 2026-11-14 旧表述已作废）：`native/src/HamCheckin.Native.App/Infrastructure/ThemeService.cs:12-23` 定义 `ThemePreference{FollowSystem,Light,Dark}` 与 `EffectiveTheme{Light,Dark,HighContrast}`，`:112-143` 在运行时替换合并字典，`:150-193` 高对比走 `SystemColors`；`App.xaml` 无十六进制色字面量（`native/tests/HamCheckin.Native.UiTests/UiTokenContractTests.cs:301-317`）。机制存在**不等于**本规范已实现或已验收：运行与实机（Win10 / Win11、DPI、真实 IME、读屏、高对比）仍 **[NOT_VERIFIED]**。
 - **[NOT_VERIFIED]** 本规范、历史截图、静态 XAML 和审计机均不证明 Win10 / Win11、DPI、真实 IME、UI Automation、读屏或高对比通过。
 
 ## 2. 主题模型与候选色板

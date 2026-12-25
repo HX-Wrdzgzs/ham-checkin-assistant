@@ -23,6 +23,7 @@ public partial class FieldEditWindow : Window, INotifyPropertyChanged
         _request = request;
         _parseResult = mainViewModel.ParseField(request.Field, request.CurrentValue);
         InitializeComponent();
+        WindowPlacement.Attach(this);
         SourceInitialized += (_, _) => WindowsBackdrop.Apply(this);
         DataContext = this;
         EditText = request.CurrentValue;

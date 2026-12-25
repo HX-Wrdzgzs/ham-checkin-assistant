@@ -26,6 +26,8 @@
 
 ### 修复
 
+- 2026-12-25：完成 Native UI 已批准设计合同的落地批次（P0–P4）。①令牌纯度：`App.xaml` 新增字号/行高/会话输入高度令牌，163 处 `StaticResource FontSize*` 与高度令牌改 `DynamicResource`，XAML 内数字字号、数字圆角与字面量字体族清零（新增静态守护断言防回流）。②侧栏：7 个文字 glyph 改为跟随 `RadioButton.Foreground` 着色的单色矢量 `Path`，7 个 `…NavLabel` 可见文字保留。③字体缩放：新增 `Infrastructure/FontScaleService.cs`，按 Windows 文本缩放（`HKCU\Software\Microsoft\Accessibility\TextScaleFactor`）缩放字号与文本相关高度，100% 时取值与基准相同，`--render-ui` 预览渲染固定 100%。④多屏/混合 DPI：新增 `Infrastructure/WindowPlacement.cs`，用既有 `System.Windows.Forms.Screen` 工作区把 7 个窗口钳制在所在显示器工作区内（零新依赖、零新 Win32 互操作）。⑤训练数据页：`TrainingViewModel` 暴露真实 `IsLoading`/`HasError`，`TrainingPage` 增加 Loading 遮罩与 Error 横幅并保留 `training-page-status`。证据类别：CURRENT STATIC FACT 与自动化测试 PASS；真实桌面 DPI/多屏/IME/读屏/三主题视觉 NOT_VERIFIED（用户选择延后单独安排）。SDK 10.0.401 Release build 0 errors；`Native.Tests` 443/443、`UiTests` 273 通过 + 3 既有硬件门控跳过（PASS 716 / FAIL 0）；correctness review 两轮均 0 Critical/0 Major。
+
 - 2026-12-05：完成 NAT-T020 本场记录分页/总数/最早定位：`RecordEntries/RecordTotal` 200/页、加载更多、跳到最早；COUNT+首页同一 SQLite 读快照；Submit pending 行合并；导出修复 5000 截断。301/5001/重启/切场/编辑/导出通过；RecordPagingUiTests 18/18、NativeStorePagingTests 8/8、Core 377/377。真实桌面滚动/虚拟化/DPI/读屏未验证；同场次 Select/Refresh 页应用乱序 Minor 记录待后续。
 - 2026-12-05：关于窗口新增“木东科技 震撼人心”品牌行；About/QuickWindow/SessionPicker/SessionEditor/FieldEdit 使用品牌窗口图标（不再显示 .NET 默认图标）；源码版本 1.0.22。
 
@@ -42,6 +44,8 @@
 - 2026-11-15：修复 Native 启动时静默隐藏旧库迁移 marker 结果：completed/skipped marker 均可见；skipped 明确提示旧库未导入且该 marker 不能证明迁移完成；无旧库仍显示普通就绪状态，本地会话可用。使用临时 SQLite、禁网、测试全局状态序列化/恢复的隔离 ViewModel 测试 `CatalogPublicationViewModelTests` 11 passed/0 failed/0 skipped；.NET SDK 10.0.401 Release solution build exit 0（0 warnings/0 errors）；correctness review approve（0 Critical/0 Major）。真实桌面 UI 未验证（仅隔离 ViewModel 测试），不代表生产迁移验收。
 
 ### 文档
+
+- 2026-12-25：更正 `docs/UI_DESIGN_SPEC.md` 与 `docs/UI_INFORMATION_ARCHITECTURE.md` 的滞后表述：三主题机制标为「已存在（静态事实，实机 NOT_VERIFIED）」、侧栏入口改为七项并把「连接手机（LAN）」「训练数据」纳入 IA 表、作废旧「固定浅色」表述、更正引用行号。仅文档，未改产品行为，未运行产品测试。
 
 - 2026-12-20：新增 `legal\` 许可目录（AAL 正文 `LICENSE.txt`、作者 GPG 清晰签名 `LICENSE.txt.asc`、验签公钥 `LICENSE-signing-pubkey.asc`、`THIRD-PARTY-NOTICES.md`）与 README／用户手册的「许可与署名」章节：下游可闭源、再分发源码须保留可验证的签名许可、再分发程序须随文档附签名并在每次启动显著署名。许可正文取自 SPDX `AAL.txt`，规范化比对与原文逐字一致，仅替换作者占位与版权年份 2002→2026；签名在全新临时 `GNUPGHOME` 仅导入公钥后验签为 `Good signature`，改一字则为 `BAD signature`。签名密钥 `AE1A 560D 8C5C 0609 27CA 9591 B33D 8481 694B C42A` 已于同日加口令保护，既有签名无需重签；私钥离线备份不在仓库内。
 

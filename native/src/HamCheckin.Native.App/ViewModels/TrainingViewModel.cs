@@ -36,6 +36,7 @@ public sealed class TrainingViewModel : ObservableObject
     private string _consentVersion = string.Empty;
     private string _stoppedAt = string.Empty;
     private bool _loading;
+    private bool _hasError;
     private int _pendingUpload;
     private int _failedUpload;
     private DateTimeOffset _lastContributorStatusUtc = DateTimeOffset.MinValue;
@@ -171,6 +172,29 @@ public sealed class TrainingViewModel : ObservableObject
         private set => SetProperty(ref _pageStatus, value);
     }
 
+    /// <summary>刷新列表进行中；驱动列表区 Loading 遮罩。</summary>
+    public bool IsLoading
+    {
+        get => _loading;
+        private set
+        {
+            if (_loading == value)
+            {
+                return;
+            }
+
+            _loading = value;
+            OnPropertyChanged(nameof(IsLoading));
+        }
+    }
+
+    /// <summary>当前 <see cref="PageStatus"/> 是否为真实失败措辞；驱动 Error 横幅。</summary>
+    public bool HasError
+    {
+        get => _hasError;
+        private set => SetProperty(ref _hasError, value);
+    }
+
     public string ListHint
     {
         get => _listHint;
@@ -298,6 +322,7 @@ public sealed class TrainingViewModel : ObservableObject
         if (_store is null)
         {
             PageStatus = "预览模式：不读写训练数据。";
+            HasError = false;
             return;
         }
 
@@ -326,7 +351,7 @@ public sealed class TrainingViewModel : ObservableObject
         }
         catch (Exception exception)
         {
-            PageStatus = $"训练数据状态读取失败：{exception.Message}";
+            Fail($"训练数据状态读取失败：{exception.Message}");
             Trace.TraceWarning($"训练数据状态读取失败：{exception}");
         }
     }
@@ -353,6 +378,7 @@ public sealed class TrainingViewModel : ObservableObject
         if (_store is null)
         {
             PageStatus = "预览模式：不读写训练数据。";
+            HasError = false;
             return;
         }
 
@@ -364,18 +390,20 @@ public sealed class TrainingViewModel : ObservableObject
                 cancellationToken).ConfigureAwait(true);
             CaptureEnabled = enabled;
             PageStatus = enabled ? "训练数据收集已开启，样本只保存在本机。" : "训练数据收集已关闭。";
+            HasError = false;
             if (!enabled && ContributionEnabled)
             {
                 // 不再采集就没有新样本可贡献；同时清空待上传队列，避免继续上传。
                 await PauseContributionAsync(cancellationToken).ConfigureAwait(true);
                 PageStatus = "训练数据收集已关闭，众包贡献已随之暂停。";
+                HasError = false;
             }
 
             UpdateContributionStatus();
         }
         catch (Exception exception)
         {
-            PageStatus = $"训练数据收集开关保存失败：{exception.Message}";
+            Fail($"训练数据收集开关保存失败：{exception.Message}");
             Trace.TraceWarning($"训练数据收集开关保存失败：{exception}");
         }
     }
@@ -386,18 +414,21 @@ public sealed class TrainingViewModel : ObservableObject
         if (_store is null)
         {
             PageStatus = "预览模式：不读写训练数据。";
+            HasError = false;
             return false;
         }
 
         if (!CaptureEnabled)
         {
             PageStatus = "请先开启「训练数据收集」，再开启众包贡献。";
+            HasError = false;
             return false;
         }
 
         if (EndpointError.Length > 0)
         {
             PageStatus = EndpointError;
+            HasError = false;
             return false;
         }
 
@@ -442,13 +473,14 @@ public sealed class TrainingViewModel : ObservableObject
             _upload?.Start();
             _upload?.Signal();
             PageStatus = "众包贡献已开启：已确认样本将在后台上传，可随时暂停或撤回。";
+            HasError = false;
             UpdateContributionStatus();
             StartContributorStatusRefresh(cancellationToken);
             return true;
         }
         catch (Exception exception)
         {
-            PageStatus = $"开启众包贡献失败：{exception.Message}";
+            Fail($"开启众包贡献失败：{exception.Message}");
             Trace.TraceWarning($"开启众包贡献失败：{exception}");
             return false;
         }
@@ -476,12 +508,13 @@ public sealed class TrainingViewModel : ObservableObject
             _upload?.ClearObservedStates();
             _upload?.Stop();
             PageStatus = "众包贡献已暂停：待上传队列已清空，未上传的样本仍在本机。";
+            HasError = false;
             UpdateContributionStatus();
             await ReloadAsync(cancellationToken).ConfigureAwait(true);
         }
         catch (Exception exception)
         {
-            PageStatus = $"暂停众包贡献失败：{exception.Message}";
+            Fail($"暂停众包贡献失败：{exception.Message}");
             Trace.TraceWarning($"暂停众包贡献失败：{exception}");
         }
     }
@@ -498,11 +531,12 @@ public sealed class TrainingViewModel : ObservableObject
             await _store.SetSettingAsync(
                 TrainingSettingsKeys.Endpoint, Endpoint.Trim(), cancellationToken).ConfigureAwait(true);
             PageStatus = Endpoint.Trim().Length == 0 ? "服务地址已清空，上传已禁用。" : "服务地址已保存。";
+            HasError = false;
             UpdateContributionStatus();
         }
         catch (Exception exception)
         {
-            PageStatus = $"服务地址保存失败：{exception.Message}";
+            Fail($"服务地址保存失败：{exception.Message}");
         }
     }
 
@@ -525,10 +559,11 @@ public sealed class TrainingViewModel : ObservableObject
                     TrainingSettingsKeys.PublicCallsign, "0", cancellationToken).ConfigureAwait(true);
                 PublicCallsign = false;
             }
+            HasError = false;
         }
         catch (Exception exception)
         {
-            PageStatus = $"贡献者呼号保存失败：{exception.Message}";
+            Fail($"贡献者呼号保存失败：{exception.Message}");
         }
     }
 
@@ -546,10 +581,11 @@ public sealed class TrainingViewModel : ObservableObject
                 TrainingSettingsKeys.ToStoreValue(value),
                 cancellationToken).ConfigureAwait(true);
             PublicCallsign = value;
+            HasError = false;
         }
         catch (Exception exception)
         {
-            PageStatus = $"公开呼号设置保存失败：{exception.Message}";
+            Fail($"公开呼号设置保存失败：{exception.Message}");
         }
     }
 
@@ -558,6 +594,7 @@ public sealed class TrainingViewModel : ObservableObject
         if (_store is null)
         {
             PageStatus = "预览模式：不读写训练数据。";
+            HasError = false;
             return;
         }
 
@@ -566,7 +603,7 @@ public sealed class TrainingViewModel : ObservableObject
             return;
         }
 
-        _loading = true;
+        IsLoading = true;
         try
         {
             var statistics = await _store.GetStatisticsAsync(cancellationToken).ConfigureAwait(true);
@@ -613,15 +650,16 @@ public sealed class TrainingViewModel : ObservableObject
                 : string.Empty;
             UpdateContributionStatus();
             StartContributorStatusRefresh(cancellationToken);
+            HasError = false;
         }
         catch (Exception exception)
         {
-            PageStatus = $"训练数据读取失败：{exception.Message}";
+            Fail($"训练数据读取失败：{exception.Message}");
             Trace.TraceWarning($"训练数据读取失败：{exception}");
         }
         finally
         {
-            _loading = false;
+            IsLoading = false;
         }
     }
 
@@ -634,6 +672,7 @@ public sealed class TrainingViewModel : ObservableObject
         if (_store is null)
         {
             PageStatus = "预览模式：不读写训练数据。";
+            HasError = false;
             return 0;
         }
 
@@ -643,6 +682,7 @@ public sealed class TrainingViewModel : ObservableObject
         if (currentSessionOnly && sessionId is null)
         {
             PageStatus = "当前没有打开任何场次，无法按场次导出。";
+            HasError = false;
             return 0;
         }
 
@@ -663,11 +703,12 @@ public sealed class TrainingViewModel : ObservableObject
             PageStatus = currentSessionOnly
                 ? $"已按当前场次导出 {lines} 条样本到 {Path.GetFileName(path)}。"
                 : $"已导出 {lines} 条样本到 {Path.GetFileName(path)}。";
+            HasError = false;
             return lines;
         }
         catch (Exception exception)
         {
-            PageStatus = $"导出失败：{exception.Message}";
+            Fail($"导出失败：{exception.Message}");
             Trace.TraceWarning($"训练样本导出失败：{exception}");
             return 0;
         }
@@ -685,12 +726,13 @@ public sealed class TrainingViewModel : ObservableObject
         {
             var deleted = await _store.DeleteSampleAsync(sampleId, cancellationToken).ConfigureAwait(true);
             PageStatus = deleted ? "已删除 1 条训练样本；点名记录未受影响。" : "该样本已不存在。";
+            HasError = false;
             await ReloadAsync(cancellationToken).ConfigureAwait(true);
             return deleted;
         }
         catch (Exception exception)
         {
-            PageStatus = $"删除训练样本失败：{exception.Message}";
+            Fail($"删除训练样本失败：{exception.Message}");
             return false;
         }
     }
@@ -708,12 +750,13 @@ public sealed class TrainingViewModel : ObservableObject
             var removed = await _store.ClearSamplesAsync(cancellationToken).ConfigureAwait(true);
             _observedStates.Clear();
             PageStatus = $"已清空 {removed} 条训练样本；点名记录未受影响。";
+            HasError = false;
             await ReloadAsync(cancellationToken).ConfigureAwait(true);
             return removed;
         }
         catch (Exception exception)
         {
-            PageStatus = $"清空训练样本失败：{exception.Message}";
+            Fail($"清空训练样本失败：{exception.Message}");
             return 0;
         }
     }
@@ -723,27 +766,31 @@ public sealed class TrainingViewModel : ObservableObject
         if (_store is null || _upload is null)
         {
             PageStatus = "预览模式：不发起上传。";
+            HasError = false;
             return;
         }
 
         if (!ContributionEnabled)
         {
             PageStatus = "众包贡献未开启，已跳过上传。";
+            HasError = false;
             return;
         }
 
         try
         {
             PageStatus = "正在上传队列中的样本…";
+            HasError = false;
             await _upload.UploadNowAsync(cancellationToken).ConfigureAwait(true);
             await ReloadAsync(cancellationToken).ConfigureAwait(true);
             PageStatus = _upload.LastError.Length == 0
                 ? "上传完成：队列中的样本都已处理。"
                 : $"上传未全部完成：{_upload.LastError}";
+            HasError = _upload.LastError.Length != 0;
         }
         catch (Exception exception)
         {
-            PageStatus = $"上传失败：{exception.Message}";
+            Fail($"上传失败：{exception.Message}");
             Trace.TraceWarning($"训练样本上传失败：{exception}");
         }
     }
@@ -784,6 +831,7 @@ public sealed class TrainingViewModel : ObservableObject
         if (edits.Count == sample.Edits.Count)
         {
             PageStatus = "没有字段变化，未写入修正记录。";
+            HasError = false;
             return false;
         }
 
@@ -792,6 +840,7 @@ public sealed class TrainingViewModel : ObservableObject
             await _store.AddSampleAsync(sample with { Final = final, Edits = edits }, cancellationToken)
                 .ConfigureAwait(true);
             PageStatus = "样本已更新，字段修正已记入本地样本。";
+            HasError = false;
             // 内容变了：贡献开启时按新内容重新排队，并作废旧的「已通过」观察态。
             var contributionOn = TrainingSettingsKeys.IsOn(
                 await _store.GetSettingAsync(TrainingSettingsKeys.ContributionEnabled, cancellationToken)
@@ -810,7 +859,7 @@ public sealed class TrainingViewModel : ObservableObject
         }
         catch (Exception exception)
         {
-            PageStatus = $"保存样本修正失败：{exception.Message}";
+            Fail($"保存样本修正失败：{exception.Message}");
             return false;
         }
     }
@@ -1179,6 +1228,7 @@ public sealed class TrainingViewModel : ObservableObject
         if (_failedUpload == 0)
         {
             PageStatus = "没有上传失败的样本需要重试。";
+            HasError = false;
             return 0;
         }
 
@@ -1213,12 +1263,13 @@ public sealed class TrainingViewModel : ObservableObject
             PageStatus = requeued > 0
                 ? $"已把 {requeued} 条失败样本重新排队，等待后台上传。"
                 : "没有可重新排队的失败样本。";
+            HasError = false;
             await ReloadAsync(cancellationToken).ConfigureAwait(true);
             return requeued;
         }
         catch (Exception exception)
         {
-            PageStatus = $"重试失败项时出错：{exception.Message}";
+            Fail($"重试失败项时出错：{exception.Message}");
             Trace.TraceWarning($"训练样本重排失败项出错：{exception}");
             return 0;
         }
@@ -1230,12 +1281,14 @@ public sealed class TrainingViewModel : ObservableObject
         if (_store is null || _upload is null || SelectedSample is not { } row)
         {
             PageStatus = "请先选中一条已上传的样本。";
+            HasError = false;
             return false;
         }
 
         if (!CanWithdrawSelected)
         {
             PageStatus = "只有状态为「已通过」「重复」且贡献开启的样本才能撤回。";
+            HasError = false;
             return false;
         }
 
@@ -1243,6 +1296,7 @@ public sealed class TrainingViewModel : ObservableObject
         {
             var outcome = await _upload.WithdrawAsync(row.Sample.SampleId, cancellationToken).ConfigureAwait(true);
             PageStatus = outcome.Message;
+            HasError = !outcome.Succeeded;
             if (outcome.Succeeded)
             {
                 await ReloadAsync(cancellationToken).ConfigureAwait(true);
@@ -1252,10 +1306,16 @@ public sealed class TrainingViewModel : ObservableObject
         }
         catch (Exception exception)
         {
-            PageStatus = $"撤回失败：{exception.Message}";
+            Fail($"撤回失败：{exception.Message}");
             Trace.TraceWarning($"训练样本撤回失败：{exception}");
             return false;
         }
+    }
+
+    private void Fail(string message)
+    {
+        PageStatus = message;
+        HasError = true;
     }
 
     private static string EndpointStatus(string? raw)

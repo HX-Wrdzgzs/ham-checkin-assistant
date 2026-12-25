@@ -10,11 +10,21 @@
             <sys:Double x:Key="FontSizeBody">13</sys:Double>
             <sys:Double x:Key="FontSizeSmall">12</sys:Double>
             <sys:Double x:Key="FontSizeInput">20</sys:Double>
+            <sys:Double x:Key="FontSizeCaption">10</sys:Double> <!-- sidebar attribution / footer summary micro text -->
+            <sys:Double x:Key="FontSizeLabel">11</sys:Double> <!-- sidebar group label, status badge, footer status -->
+            <sys:Double x:Key="FontSizeBodyLarge">14</sys:Double> <!-- attribution author emphasis -->
+            <sys:Double x:Key="FontSizeEmphasis">15</sys:Double> <!-- sidebar brand name, field current value -->
+            <sys:Double x:Key="FontSizeSectionTitle">16</sys:Double> <!-- card / section title -->
+            <sys:Double x:Key="FontSizeTitle">18</sys:Double> <!-- session / header title -->
+            <sys:Double x:Key="FontSizeDisplay">24</sys:Double> <!-- about window brand display title -->
+            <sys:Double x:Key="FontSizeHero">22</sys:Double> <!-- shortcut capture gesture display -->
+            <sys:Double x:Key="LineHeightCaption">14</sys:Double> <!-- sidebar attribution line height paired with FontSizeCaption -->
             <sys:Double x:Key="ControlMinHeight">36</sys:Double>
             <sys:Double x:Key="CheckBoxMinHeight">32</sys:Double>
             <sys:Double x:Key="CheckBoxGlyphSize">16</sys:Double>
             <sys:Double x:Key="DataGridRowHeight">38</sys:Double>
             <sys:Double x:Key="DataGridHeaderHeight">36</sys:Double>
+            <sys:Double x:Key="SessionInputHeight">38</sys:Double> <!-- SessionEditorWindow input density contract -->
             <sys:Double x:Key="ScrollBarThickness">10</sys:Double>
             <sys:Double x:Key="ScrollBarMinLength">16</sys:Double>
             <sys:Double x:Key="ProgressBarMinHeight">6</sys:Double>
@@ -43,20 +53,20 @@
                 <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
                 <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
                 <Setter Property="BorderThickness" Value="1"/>
-                <Setter Property="CornerRadius" Value="6"/>
+                <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}"/>
                 <Setter Property="SnapsToDevicePixels" Value="True"/>
             </Style>
 
             <Style x:Key="BaseButton" TargetType="{x:Type Button}">
                 <Setter Property="FontFamily" Value="{StaticResource BodyFontFamily}"/>
-                <Setter Property="FontSize" Value="{StaticResource FontSizeBody}"/>
+                <Setter Property="FontSize" Value="{DynamicResource FontSizeBody}"/>
                 <Setter Property="FontWeight" Value="SemiBold"/>
                 <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
                 <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
                 <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
                 <Setter Property="BorderThickness" Value="1"/>
                 <Setter Property="Padding" Value="{StaticResource ButtonPadding}"/>
-                <Setter Property="MinHeight" Value="{StaticResource ControlMinHeight}"/>
+                <Setter Property="MinHeight" Value="{DynamicResource ControlMinHeight}"/>
                 <Setter Property="Cursor" Value="Hand"/>
                 <Setter Property="Template">
                     <Setter.Value>
@@ -103,7 +113,7 @@
             <Style x:Key="NavRadio" TargetType="{x:Type RadioButton}">
                 <Setter Property="FontFamily" Value="{StaticResource BodyFontFamily}"/>
                 <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
-                <Setter Property="FontSize" Value="{StaticResource FontSizeBody}"/>
+                <Setter Property="FontSize" Value="{DynamicResource FontSizeBody}"/>
                 <Setter Property="Padding" Value="{StaticResource NavItemPadding}"/>
                 <Setter Property="Margin" Value="{StaticResource NavItemMargin}"/>
                 <Setter Property="Cursor" Value="Hand"/>
@@ -152,13 +162,13 @@
 
             <Style x:Key="InputTextBox" TargetType="{x:Type TextBox}">
                 <Setter Property="FontFamily" Value="{StaticResource BodyFontFamily}"/>
-                <Setter Property="FontSize" Value="{StaticResource FontSizeInput}"/>
+                <Setter Property="FontSize" Value="{DynamicResource FontSizeInput}"/>
                 <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
                 <Setter Property="Background" Value="{DynamicResource FieldBackgroundBrush}"/>
                 <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
                 <Setter Property="BorderThickness" Value="1"/>
                 <Setter Property="Padding" Value="{StaticResource InputPadding}"/>
-                <Setter Property="MinHeight" Value="{StaticResource ControlMinHeight}"/>
+                <Setter Property="MinHeight" Value="{DynamicResource ControlMinHeight}"/>
                 <Setter Property="CaretBrush" Value="{DynamicResource AccentBrush}"/>
                 <Setter Property="SelectionBrush" Value="{DynamicResource SelectionBrush}"/>
                 <Setter Property="SelectionTextBrush" Value="{DynamicResource SelectionTextBrush}"/>
@@ -217,13 +227,13 @@
 
             <Style TargetType="{x:Type ComboBox}">
                 <Setter Property="FontFamily" Value="{StaticResource BodyFontFamily}"/>
-                <Setter Property="FontSize" Value="{StaticResource FontSizeBody}"/>
+                <Setter Property="FontSize" Value="{DynamicResource FontSizeBody}"/>
                 <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
                 <Setter Property="Background" Value="{DynamicResource FieldBackgroundBrush}"/>
                 <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
                 <Setter Property="BorderThickness" Value="1"/>
                 <Setter Property="Padding" Value="{StaticResource CompactPadding}"/>
-                <Setter Property="MinHeight" Value="{StaticResource ControlMinHeight}"/>
+                <Setter Property="MinHeight" Value="{DynamicResource ControlMinHeight}"/>
                 <Setter Property="HorizontalContentAlignment" Value="Left"/>
                 <Setter Property="VerticalContentAlignment" Value="Center"/>
                 <Setter Property="Template">
@@ -296,7 +306,7 @@
                                                     Style="{StaticResource StateBanner.Info}"
                                                     Visibility="Collapsed">
                                                 <TextBlock Text="暂无可选项"
-                                                           FontSize="{StaticResource FontSizeSmall}"
+                                                           FontSize="{DynamicResource FontSizeSmall}"
                                                            Foreground="{DynamicResource MutedBrush}"/>
                                             </Border>
                                         </Grid>
@@ -332,7 +342,7 @@
 
             <Style TargetType="{x:Type ComboBoxItem}">
                 <Setter Property="FontFamily" Value="{StaticResource BodyFontFamily}"/>
-                <Setter Property="FontSize" Value="{StaticResource FontSizeBody}"/>
+                <Setter Property="FontSize" Value="{DynamicResource FontSizeBody}"/>
                 <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
                 <Setter Property="Padding" Value="{StaticResource CompactPadding}"/>
                 <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
@@ -373,7 +383,7 @@
             <Style TargetType="{x:Type CheckBox}">
                 <Setter Property="FontFamily" Value="{StaticResource BodyFontFamily}"/>
                 <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-                <Setter Property="MinHeight" Value="{StaticResource CheckBoxMinHeight}"/>
+                <Setter Property="MinHeight" Value="{DynamicResource CheckBoxMinHeight}"/>
                 <Setter Property="Cursor" Value="Hand"/>
                 <Setter Property="VerticalContentAlignment" Value="Center"/>
                 <Setter Property="Template">
@@ -391,7 +401,7 @@
                                         Background="{DynamicResource FieldBackgroundBrush}"
                                         BorderBrush="{DynamicResource BorderBrush}"
                                         BorderThickness="1"
-                                        CornerRadius="3">
+                                        CornerRadius="{StaticResource ControlCornerRadius}">
                                     <Path x:Name="CheckMark"
                                           Data="M 0,4 L 3,7 L 8,1"
                                           HorizontalAlignment="Center"
@@ -587,7 +597,7 @@
 
             <Style TargetType="{x:Type DataGrid}">
                 <Setter Property="FontFamily" Value="{StaticResource BodyFontFamily}"/>
-                <Setter Property="FontSize" Value="{StaticResource FontSizeSmall}"/>
+                <Setter Property="FontSize" Value="{DynamicResource FontSizeSmall}"/>
                 <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
                 <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
                 <Setter Property="BorderThickness" Value="0"/>
@@ -595,8 +605,8 @@
                 <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource TableGridBrush}"/>
                 <Setter Property="RowBackground" Value="{DynamicResource SurfaceBrush}"/>
                 <Setter Property="AlternatingRowBackground" Value="{DynamicResource SurfaceAltBrush}"/>
-                <Setter Property="RowHeight" Value="{StaticResource DataGridRowHeight}"/>
-                <Setter Property="ColumnHeaderHeight" Value="{StaticResource DataGridHeaderHeight}"/>
+                <Setter Property="RowHeight" Value="{DynamicResource DataGridRowHeight}"/>
+                <Setter Property="ColumnHeaderHeight" Value="{DynamicResource DataGridHeaderHeight}"/>
                 <Setter Property="HeadersVisibility" Value="Column"/>
                 <Setter Property="CanUserAddRows" Value="False"/>
                 <Setter Property="CanUserDeleteRows" Value="False"/>
@@ -655,7 +665,7 @@
                 <Setter Property="BorderBrush" Value="{DynamicResource TableGridBrush}"/>
                 <Setter Property="BorderThickness" Value="0,0,0,1"/>
                 <Setter Property="Padding" Value="{StaticResource DataGridHeaderPadding}"/>
-                <Setter Property="MinHeight" Value="{StaticResource DataGridHeaderHeight}"/>
+                <Setter Property="MinHeight" Value="{DynamicResource DataGridHeaderHeight}"/>
             </Style>
 
             <Style x:Key="CenteredDataGridHeader" TargetType="{x:Type DataGridColumnHeader}" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">

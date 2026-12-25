@@ -14,6 +14,7 @@ public partial class SessionPickerWindow : Window
     public SessionPickerWindow(IReadOnlyList<SessionInfo> sessions)
     {
         InitializeComponent();
+        WindowPlacement.Attach(this);
         SourceInitialized += (_, _) => WindowsBackdrop.Apply(this);
         SessionList.ItemsSource = sessions;
         EmptySessionsBanner.Visibility = sessions.Count == 0 ? Visibility.Visible : Visibility.Collapsed;

@@ -11,12 +11,12 @@
         <!-- 局部样式一律基于全局隐式 TextBlock 样式，避免覆盖 P0 字体令牌。 -->
         <Style x:Key="SettingsSectionTitle" TargetType="{x:Type TextBlock}"
                BasedOn="{StaticResource {x:Type TextBlock}}">
-            <Setter Property="FontSize" Value="{StaticResource FontSizeBody}"/>
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeBody}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
         </Style>
         <Style x:Key="SettingsHint" TargetType="{x:Type TextBlock}"
                BasedOn="{StaticResource {x:Type TextBlock}}">
-            <Setter Property="FontSize" Value="{StaticResource FontSizeSmall}"/>
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeSmall}"/>
             <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
@@ -24,7 +24,7 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel>
             <StackPanel Margin="0,0,0,14">
-                <TextBlock Text="设置" FontSize="{StaticResource FontSizeInput}" FontWeight="Bold"/>
+                <TextBlock Text="设置" FontSize="{DynamicResource FontSizeInput}" FontWeight="Bold"/>
                 <TextBlock Style="{StaticResource SettingsHint}" Margin="0,4,0,0"
                            Text="主题、快捷键与本地数据安全。备份和旧库迁移只在明确确认后执行。"/>
             </StackPanel>
@@ -37,7 +37,7 @@
                     </Grid.ColumnDefinitions>
                     <StackPanel>
                         <TextBlock Text="数据安全" Style="{StaticResource SettingsSectionTitle}"/>
-                        <TextBlock Text="原生独立库" FontSize="{StaticResource FontSizeSmall}"
+                        <TextBlock Text="原生独立库" FontSize="{DynamicResource FontSizeSmall}"
                                    Foreground="{DynamicResource SuccessBrush}" Margin="0,4,0,0"/>
                     </StackPanel>
                     <TextBlock Grid.Column="1" Text="{Binding DatabasePath}" TextWrapping="Wrap"
@@ -57,7 +57,7 @@
                     <TextBlock Text="{Binding Training.CaptureHintText}" Style="{StaticResource SettingsHint}"
                                Margin="0,4,0,0" AutomationProperties.AutomationId="training-capture-hint"/>
 
-                    <TextBlock Text="服务地址" FontSize="{StaticResource FontSizeSmall}"
+                    <TextBlock Text="服务地址" FontSize="{DynamicResource FontSizeSmall}"
                                Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0"/>
                     <Grid Margin="0,2,0,0">
                         <TextBox x:Name="EndpointBox" Style="{StaticResource InputTextBox}"
@@ -67,7 +67,7 @@
                                  AutomationProperties.AutomationId="training-endpoint"/>
                         <TextBlock Text="https://hamtrain.&lt;子域&gt;.workers.dev" IsHitTestVisible="False"
                                    Margin="9,0,0,0" VerticalAlignment="Center"
-                                   FontSize="{StaticResource FontSizeSmall}"
+                                   FontSize="{DynamicResource FontSizeSmall}"
                                    Foreground="{DynamicResource MutedBrush}"
                                    AutomationProperties.AutomationId="training-endpoint-placeholder">
                             <TextBlock.Style>
@@ -92,7 +92,7 @@
                     <TextBlock Style="{StaticResource SettingsHint}" Margin="0,4,0,0"
                                Text="需先开启收集、填写合法 https 服务地址并同意隐私说明；可随时暂停，暂停即清空待上传队列。"/>
 
-                    <TextBlock Text="贡献者呼号（可选）" FontSize="{StaticResource FontSizeSmall}"
+                    <TextBlock Text="贡献者呼号（可选）" FontSize="{DynamicResource FontSizeSmall}"
                                Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0"/>
                     <TextBox x:Name="ContributorCallsignBox" Style="{StaticResource InputTextBox}" Margin="0,2,0,0"
                              Text="{Binding Training.ContributorCallsign, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
@@ -147,13 +147,13 @@
                         <StackPanel>
                             <TextBlock x:Name="NativeBackupPrivacyWarning"
                                        Text="备份不加密，可能包含呼号、QTH、原始输入和审计字段；请妥善保护备份目录。"
-                                       FontSize="{StaticResource FontSizeSmall}"
+                                       FontSize="{DynamicResource FontSizeSmall}"
                                        Foreground="{DynamicResource WarningTextBrush}"
                                        TextWrapping="Wrap"
                                        AutomationProperties.AutomationId="native-backup-privacy-warning"/>
                             <TextBlock x:Name="NativeBackupStorageWarning"
                                        Text="备份无限期保留且不会自动清理；会持续占用磁盘空间。空间不足或权限失败时操作失败关闭，不会删除旧包或覆盖已有内容。"
-                                       FontSize="{StaticResource FontSizeSmall}"
+                                       FontSize="{DynamicResource FontSizeSmall}"
                                        Foreground="{DynamicResource WarningTextBrush}"
                                        TextWrapping="Wrap" Margin="0,4,0,0"
                                        AutomationProperties.AutomationId="native-backup-storage-warning"/>
@@ -266,7 +266,7 @@
                             </Style>
                         </Border.Style>
                         <TextBlock Text="{Binding ShortcutStatus}"
-                                   FontSize="{StaticResource FontSizeSmall}"
+                                   FontSize="{DynamicResource FontSizeSmall}"
                                    Foreground="{DynamicResource WarningTextBrush}"
                                    TextWrapping="Wrap"
                                    AutomationProperties.AutomationId="shortcut-status-warning"/>
@@ -290,11 +290,11 @@
                                             Click="CaptureShortcut_Click"
                                             AutomationProperties.Name="{Binding DisplayName, StringFormat=修改快捷键：{0}}"/>
                                     <TextBlock Grid.Column="2" Text="{Binding Scope}"
-                                               FontSize="{StaticResource FontSizeSmall}"
+                                               FontSize="{DynamicResource FontSizeSmall}"
                                                Foreground="{DynamicResource MutedBrush}"
                                                VerticalAlignment="Center"/>
                                     <TextBlock Grid.Column="3" Text="{Binding Description}"
-                                               FontSize="{StaticResource FontSizeSmall}"
+                                               FontSize="{DynamicResource FontSizeSmall}"
                                                Foreground="{DynamicResource MutedBrush}"
                                                TextTrimming="CharacterEllipsis"
                                                VerticalAlignment="Center"/>

@@ -43,6 +43,8 @@ SQLite是本地记录主存储；Excel是可选导入、导出和显式同步边
 
 先用标准库，再复用仓库已验证实现，再复用已安装依赖；新增依赖须有必要性说明。不要重复造解析、目录、下载或发布机制。一个调用者不新建接口/工厂/注册表/配置旋钮。改动必须删除自己造成的死代码、未使用参数/导入；不吞错误、不删除XAML事件/接口参数来伪清理。不要留下TODO/FIXME或注释掉的代码。
 
+XAML 不得出现数字字号、数字圆角或字面量字体族：字号与文本相关高度一律引用 `App.xaml` 令牌并用 `DynamicResource`（由 `Infrastructure/FontScaleService.cs` 按 Windows 文本缩放写入运行时值，100% 时取值与基准相同），圆角走 `ControlCornerRadius`、字体族走 `BodyFontFamily`；`UiPhaseGuardContractTests` 静态守护该规则。字体缩放与多屏工作区钳制分别统一走 `Infrastructure/FontScaleService.cs` 与 `Infrastructure/WindowPlacement.cs`（后者复用既有 `System.Windows.Forms.Screen`，不另造 Win32 互操作、不加新依赖）。
+
 ## 09 UI设计合同
 
 目标是全软件完整重设计，而不只是修旧布局或换色。跟随系统、浅色、深色三主题已确定。Windows 10/11、最小化/最大化/还原、100/125/150/200% DPI、多屏/混合DPI、字体缩放、焦点/键盘/真实IME/读屏/高对比均须纳入真实验收。简洁桌面工具风格，单品牌强调色，表格/列表优先；状态要覆盖 Default、Hover、Pressed、Focus、Selected、Disabled、Loading、Success、Error、Empty、Offline。动画只用于短状态反馈且不得阻塞工作。当前固定浅色实现不是主题合同已完成的证据。

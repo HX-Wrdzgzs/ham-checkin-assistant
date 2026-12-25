@@ -14,6 +14,7 @@ public partial class TrainingSampleEditWindow : Window
     {
         _row = row ?? throw new ArgumentNullException(nameof(row));
         InitializeComponent();
+        WindowPlacement.Attach(this);
         SourceInitialized += (_, _) => WindowsBackdrop.Apply(this);
         CallsignBox.Text = Value(TrainingFieldNames.Callsign);
         QthBox.Text = Value(TrainingFieldNames.Qth);

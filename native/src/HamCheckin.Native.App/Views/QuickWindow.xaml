@@ -10,7 +10,7 @@
         ShowInTaskbar="True"
         Background="{DynamicResource AppBackgroundBrush}"
         FontFamily="{StaticResource BodyFontFamily}"
-        FontSize="{StaticResource FontSizeBody}"
+        FontSize="{DynamicResource FontSizeBody}"
         TextElement.Foreground="{DynamicResource TextBrush}"
         UseLayoutRounding="True"
         DataContextChanged="Window_DataContextChanged"
@@ -23,7 +23,7 @@
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <StackPanel Grid.Column="0" MinWidth="0" VerticalAlignment="Center">
                 <TextBlock Text="{Binding SessionTitle}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                <TextBlock Text="{Binding SessionMeta}" FontSize="{StaticResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                <TextBlock Text="{Binding SessionMeta}" FontSize="{DynamicResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
             </StackPanel>
             <CheckBox Grid.Column="1" Content="置顶" IsChecked="True" Margin="10,0,7,0" VerticalAlignment="Center" Checked="Topmost_Checked" Unchecked="Topmost_Unchecked" AutomationProperties.Name="将快速点名小窗保持在最前" AutomationProperties.HelpText="勾选后小窗始终显示在其他窗口之上"/>
             <Button Grid.Column="2" Content="关闭" Style="{StaticResource BaseButton}" Padding="{StaticResource CompactPadding}" Click="CloseButton_Click" AutomationProperties.Name="关闭快速点名小窗"/>
@@ -54,14 +54,14 @@
                         </Style.Triggers>
                     </Style>
                 </Border.Style>
-                <TextBlock Text="本场已结束：快速录入只读，仍可查看最近记录。" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap"/>
+                <TextBlock Text="本场已结束：快速录入只读，仍可查看最近记录。" FontSize="{DynamicResource FontSizeSmall}" TextWrapping="Wrap"/>
             </Border>
             <UniformGrid Columns="5" Margin="0,0,0,4">
-            <Border Style="{StaticResource CardBorder}" Padding="8,4" Margin="0,0,4,0"><StackPanel><TextBlock Text="呼号" FontSize="{StaticResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}"/><TextBlock Text="{Binding Callsign}" FontSize="{StaticResource FontSizeSmall}" FontWeight="Bold" TextTrimming="CharacterEllipsis"/></StackPanel></Border>
-            <Border Style="{StaticResource CardBorder}" Padding="8,4" Margin="0,0,4,0"><StackPanel><TextBlock Text="QTH" FontSize="{StaticResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}"/><TextBlock Text="{Binding Qth}" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/></StackPanel></Border>
-            <Border Style="{StaticResource CardBorder}" Padding="8,4" Margin="0,0,4,0"><StackPanel><TextBlock Text="设备" FontSize="{StaticResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}"/><TextBlock Text="{Binding Device}" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/></StackPanel></Border>
-            <Border Style="{StaticResource CardBorder}" Padding="8,4" Margin="0,0,4,0"><StackPanel><TextBlock Text="天线" FontSize="{StaticResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}"/><TextBlock Text="{Binding Antenna}" FontSize="{StaticResource FontSizeSmall}" TextTrimming="CharacterEllipsis"/></StackPanel></Border>
-            <Border Style="{StaticResource CardBorder}" Padding="8,4" Margin="0"><StackPanel><TextBlock Text="功率" FontSize="{StaticResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}"/><TextBlock Text="{Binding Power}" FontSize="{StaticResource FontSizeSmall}" FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}" TextTrimming="CharacterEllipsis"/></StackPanel></Border>
+            <Border Style="{StaticResource CardBorder}" Padding="8,4" Margin="0,0,4,0"><StackPanel><TextBlock Text="呼号" FontSize="{DynamicResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}"/><TextBlock Text="{Binding Callsign}" FontSize="{DynamicResource FontSizeSmall}" FontWeight="Bold" TextTrimming="CharacterEllipsis"/></StackPanel></Border>
+            <Border Style="{StaticResource CardBorder}" Padding="8,4" Margin="0,0,4,0"><StackPanel><TextBlock Text="QTH" FontSize="{DynamicResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}"/><TextBlock Text="{Binding Qth}" FontSize="{DynamicResource FontSizeSmall}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/></StackPanel></Border>
+            <Border Style="{StaticResource CardBorder}" Padding="8,4" Margin="0,0,4,0"><StackPanel><TextBlock Text="设备" FontSize="{DynamicResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}"/><TextBlock Text="{Binding Device}" FontSize="{DynamicResource FontSizeSmall}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/></StackPanel></Border>
+            <Border Style="{StaticResource CardBorder}" Padding="8,4" Margin="0,0,4,0"><StackPanel><TextBlock Text="天线" FontSize="{DynamicResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}"/><TextBlock Text="{Binding Antenna}" FontSize="{DynamicResource FontSizeSmall}" TextTrimming="CharacterEllipsis"/></StackPanel></Border>
+            <Border Style="{StaticResource CardBorder}" Padding="8,4" Margin="0"><StackPanel><TextBlock Text="功率" FontSize="{DynamicResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}"/><TextBlock Text="{Binding Power}" FontSize="{DynamicResource FontSizeSmall}" FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}" TextTrimming="CharacterEllipsis"/></StackPanel></Border>
             </UniformGrid>
             <Grid x:Name="CallsignMemoryHost">
                 <Grid x:Name="CallsignMemoryStrip" Opacity="0.62" Margin="0,0,0,4" AutomationProperties.LiveSetting="Polite">
@@ -76,17 +76,17 @@
                         </Style>
                     </Grid.Style>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                    <TextBlock Text="记忆" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="1,0,8,0"/>
-                    <TextBlock Grid.Column="1" Text="{Binding CallsignMemoryLastTimeDisplay}" FontSize="{StaticResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBlock Text="记忆" FontSize="{DynamicResource FontSizeSmall}" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="1,0,8,0"/>
+                    <TextBlock Grid.Column="1" Text="{Binding CallsignMemoryLastTimeDisplay}" FontSize="{DynamicResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                     <ItemsControl Grid.Column="2" ItemsSource="{Binding CallsignHints}" VerticalAlignment="Center" AutomationProperties.AutomationId="callsign-memory-hints-quick">
                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Button Content="{Binding DisplayText}" Tag="{Binding}" Click="CallsignHint_Click" Style="{StaticResource BaseButton}" MinHeight="22" FontSize="{StaticResource FontSizeSmall}" Padding="6,1" Margin="0,1,4,1" AutomationProperties.Name="{Binding AutomationName}"/>
+                                <Button Content="{Binding DisplayText}" Tag="{Binding}" Click="CallsignHint_Click" Style="{StaticResource BaseButton}" MinHeight="22" FontSize="{DynamicResource FontSizeSmall}" Padding="6,1" Margin="0,1,4,1" AutomationProperties.Name="{Binding AutomationName}"/>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <Button Grid.Column="3" Content="撤销" FontSize="{StaticResource FontSizeSmall}" MinHeight="26" Padding="8,2" Margin="4,1,0,1" VerticalAlignment="Center" Click="UndoSuggestion_Click" AutomationProperties.Name="撤销最近一次建议应用">
+                    <Button Grid.Column="3" Content="撤销" FontSize="{DynamicResource FontSizeSmall}" MinHeight="26" Padding="8,2" Margin="4,1,0,1" VerticalAlignment="Center" Click="UndoSuggestion_Click" AutomationProperties.Name="撤销最近一次建议应用">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource BaseButton}">
                                 <Setter Property="Visibility" Value="Collapsed"/>
@@ -109,19 +109,19 @@
                         </Style.Triggers>
                     </Style>
                 </StackPanel.Style>
-                <TextBlock Text="QTH候选（点击确认）" FontSize="{StaticResource FontSizeSmall}" Foreground="{DynamicResource AccentBrush}"/>
+                <TextBlock Text="QTH候选（点击确认）" FontSize="{DynamicResource FontSizeSmall}" Foreground="{DynamicResource AccentBrush}"/>
                 <ItemsControl ItemsSource="{Binding QthCandidates}">
                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Button Content="{Binding}" Tag="{Binding}" Click="QthCandidate_Click" Style="{StaticResource BaseButton}" MinHeight="22" FontSize="{StaticResource FontSizeSmall}" Padding="6,2" Margin="0,2,4,0"/>
+                            <Button Content="{Binding}" Tag="{Binding}" Click="QthCandidate_Click" Style="{StaticResource BaseButton}" MinHeight="22" FontSize="{DynamicResource FontSizeSmall}" Padding="6,2" Margin="0,2,4,0"/>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
             </StackPanel>
             <Border x:Name="RecentCheckinsCard" Style="{StaticResource CardBorder}" Padding="{StaticResource CompactPadding}" Margin="0,1,0,0">
                 <StackPanel>
-                    <TextBlock Text="最近记录" FontSize="{StaticResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}"/>
+                    <TextBlock Text="最近记录" FontSize="{DynamicResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}"/>
                     <ScrollViewer MaxHeight="76" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                         <ItemsControl x:Name="QuickRecentItems" ItemsSource="{Binding RecentCheckins}">
                             <ItemsControl.ItemTemplate>
@@ -133,16 +133,16 @@
                                             <ColumnDefinition Width="58"/>
                                             <ColumnDefinition Width="*"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="{Binding SequenceNo, StringFormat=#{0}}" FontSize="{StaticResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}"/>
-                                        <TextBlock Grid.Column="1" Text="{Binding CheckinTime}" FontSize="{StaticResource FontSizeSmall}" TextTrimming="CharacterEllipsis"/>
-                                        <TextBlock Grid.Column="2" Text="{Binding Callsign}" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                        <TextBlock Grid.Column="3" Text="{Binding Qth}" FontSize="{StaticResource FontSizeSmall}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource MutedBrush}"/>
+                                        <TextBlock Text="{Binding SequenceNo, StringFormat=#{0}}" FontSize="{DynamicResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}"/>
+                                        <TextBlock Grid.Column="1" Text="{Binding CheckinTime}" FontSize="{DynamicResource FontSizeSmall}" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Grid.Column="2" Text="{Binding Callsign}" FontSize="{DynamicResource FontSizeSmall}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Grid.Column="3" Text="{Binding Qth}" FontSize="{DynamicResource FontSizeSmall}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource MutedBrush}"/>
                                     </Grid>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </ScrollViewer>
-                    <TextBlock Text="暂无记录" FontSize="{StaticResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0">
+                    <TextBlock Text="暂无记录" FontSize="{DynamicResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
                                 <Setter Property="Visibility" Value="Collapsed"/>
@@ -158,6 +158,6 @@
             </Border>
             </StackPanel>
         </ScrollViewer>
-        <Grid x:Name="QuickFooterGrid" Grid.Row="3" Margin="0,6,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="{Binding StatusMessage}" FontSize="{StaticResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/><Button Grid.Column="1" Content="打开主窗口" Style="{StaticResource BaseButton}" Padding="{StaticResource CompactPadding}" Click="ShowMain_Click"/></Grid>
+        <Grid x:Name="QuickFooterGrid" Grid.Row="3" Margin="0,6,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="{Binding StatusMessage}" FontSize="{DynamicResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/><Button Grid.Column="1" Content="打开主窗口" Style="{StaticResource BaseButton}" Padding="{StaticResource CompactPadding}" Click="ShowMain_Click"/></Grid>
     </Grid>
 </Window>

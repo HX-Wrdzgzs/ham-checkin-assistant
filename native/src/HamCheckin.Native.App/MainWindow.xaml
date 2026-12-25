@@ -10,7 +10,7 @@
         Background="{DynamicResource AppBackgroundBrush}"
         HorizontalContentAlignment="Stretch"
         VerticalContentAlignment="Stretch"
-        FontFamily="Microsoft YaHei"
+        FontFamily="{StaticResource BodyFontFamily}"
         FontWeight="SemiBold"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True"

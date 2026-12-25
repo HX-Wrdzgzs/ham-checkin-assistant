@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Threading;
@@ -11,13 +12,14 @@ using HamCheckin.Native.App.Views;
 namespace HamCheckin.Native.App;
 
 [SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable",
-    Justification = "WPF Application releases the mutex, theme subscriptions, and async view model from OnExit.")]
+    Justification = "WPF Application releases the mutex, theme/font-scale subscriptions, and async view model from OnExit.")]
 public partial class App : Application
 {
     private Mutex? _singleInstance;
     private bool _ownsSingleInstance;
     private MainViewModel? _viewModel;
     private ThemeService? _themeService;
+    private FontScaleService? _fontScaleService;
 
     internal ThemeService? Themes => _themeService;
 
@@ -117,6 +119,20 @@ public partial class App : Application
             return;
         }
 
+        // 预览分支已在上方返回，不初始化文本缩放：渲染产物固定按 App.xaml 的 100% 基准值，避免受本机 Windows 文本缩放影响。
+        _fontScaleService = new FontScaleService();
+        try
+        {
+            _fontScaleService.Initialize();
+        }
+        catch (Exception exception)
+        {
+            // 文本缩放初始化失败不阻塞启动：继续使用 App.xaml 的 100% 基准值。
+            Trace.TraceWarning("Unable to initialize font scaling: {0}", exception.Message);
+            _fontScaleService.Dispose();
+            _fontScaleService = null;
+        }
+
         _singleInstance = new Mutex(true, "Local\\HAMCheckinAssistant_Native", out var created);
         if (!created)
         {
@@ -160,6 +176,8 @@ public partial class App : Application
         }
         _singleInstance?.Dispose();
         _singleInstance = null;
+        _fontScaleService?.Dispose();
+        _fontScaleService = null;
         _themeService?.Dispose();
         _themeService = null;
         base.OnExit(e);

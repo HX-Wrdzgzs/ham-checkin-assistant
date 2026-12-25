@@ -8,12 +8,35 @@
              d:DesignWidth="1440" d:DesignHeight="900"
              Background="{DynamicResource AppBackgroundBrush}"
              TextElement.Foreground="{DynamicResource TextBrush}"
-             FontFamily="Microsoft YaHei"
+             FontFamily="{StaticResource BodyFontFamily}"
              Focusable="True"
              PreviewKeyDown="Root_PreviewKeyDown"
              Loaded="Root_Loaded"
              SizeChanged="Root_SizeChanged"
              DataContextChanged="Root_DataContextChanged">
+    <UserControl.Resources>
+        <!-- 侧栏导航单色矢量图标：16×16 网格、纯描边，颜色取自祖先 RadioButton.Foreground 以跟随 NavRadio 各状态。 -->
+        <PathGeometry x:Key="NavIconQuickGeometry" Figures="M2,4.5 H14 V11.5 H2 Z M4,7 H5.4 M7.1,7 H8.5 M10.2,7 H11.6 M5,9.5 H11"/>
+        <PathGeometry x:Key="NavIconRecordsGeometry" Figures="M2.5,3.5 H4 V5 H2.5 Z M2.5,7.25 H4 V8.75 H2.5 Z M2.5,11 H4 V12.5 H2.5 Z M6,4.25 H13.5 M6,8 H13.5 M6,11.75 H13.5"/>
+        <PathGeometry x:Key="NavIconCatalogGeometry" Figures="M3,4.2 C3,2.9 5.24,2 8,2 C10.76,2 13,2.9 13,4.2 V11.8 C13,13.1 10.76,14 8,14 C5.24,14 3,13.1 3,11.8 Z M3,4.2 C3,5.5 5.24,6.4 8,6.4 C10.76,6.4 13,5.5 13,4.2 M3,8 C3,9.3 5.24,10.2 8,10.2 C10.76,10.2 13,9.3 13,8"/>
+        <PathGeometry x:Key="NavIconRecordingGeometry" Figures="M1.8,4.6 H10.2 V11.4 H1.8 Z M10.2,7.4 L14.2,5.2 V10.8 Z M4.5,8 A1.1,1.1 0 1 0 6.7,8 A1.1,1.1 0 1 0 4.5,8"/>
+        <PathGeometry x:Key="NavIconLanGeometry" Figures="M4.5,1.8 H11.5 V14.2 H4.5 Z M7,12.3 H9 M7.2,3.7 H8.8"/>
+        <PathGeometry x:Key="NavIconTrainingGeometry" Figures="M8,2 L14.2,5.1 L8,8.2 L1.8,5.1 Z M1.8,8.1 L8,11.2 L14.2,8.1 M1.8,11 L8,14.1 L14.2,11"/>
+        <PathGeometry x:Key="NavIconSettingsGeometry" Figures="M3.2,8 A4.8,4.8 0 1 0 12.8,8 A4.8,4.8 0 1 0 3.2,8 M5.6,8 A2.4,2.4 0 1 0 10.4,8 A2.4,2.4 0 1 0 5.6,8 M12.8,8 H14.6 M8,3.2 V1.4 M3.2,8 H1.4 M8,12.8 V14.6 M11.39,4.61 L12.67,3.33 M4.61,4.61 L3.33,3.33 M4.61,11.39 L3.33,12.67 M11.39,11.39 L12.67,12.67"/>
+        <Style x:Key="NavIcon" TargetType="{x:Type Path}">
+            <Setter Property="Width" Value="16"/>
+            <Setter Property="Height" Value="16"/>
+            <Setter Property="Stretch" Value="None"/>
+            <Setter Property="HorizontalAlignment" Value="Center"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
+            <Setter Property="StrokeThickness" Value="1.3"/>
+            <Setter Property="StrokeLineJoin" Value="Round"/>
+            <Setter Property="StrokeStartLineCap" Value="Round"/>
+            <Setter Property="StrokeEndLineCap" Value="Round"/>
+            <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type RadioButton}}}"/>
+        </Style>
+    </UserControl.Resources>
     <Grid ClipToBounds="True">
         <Grid.ColumnDefinitions>
             <ColumnDefinition x:Name="SidebarColumn" Width="190"/>
@@ -26,38 +49,38 @@
                 <StackPanel Orientation="Horizontal" Margin="16,18,8,14">
                     <Image Width="48" Height="48" Source="pack://application:,,,/Assets/logo-poster.jpg" Stretch="Uniform"/>
                     <StackPanel x:Name="BrandTextPanel" Margin="9,0,0,0">
-                        <TextBlock Text="HAM 点名助手" FontSize="15" FontWeight="Bold"/>
+                        <TextBlock Text="HAM 点名助手" FontSize="{DynamicResource FontSizeEmphasis}" FontWeight="Bold"/>
                     </StackPanel>
                 </StackPanel>
                 <StackPanel x:Name="NavigationPanel" Grid.Row="1" Margin="0,9,0,0">
-                    <TextBlock x:Name="WorkspaceLabel" Text="工作台" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" Margin="20,0,0,5"/>
+                    <TextBlock x:Name="WorkspaceLabel" Text="工作台" FontSize="{DynamicResource FontSizeLabel}" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" Margin="20,0,0,5"/>
                     <RadioButton x:Name="QuickNav" GroupName="Navigation" Style="{StaticResource NavRadio}" Tag="Quick" IsChecked="True" Checked="Nav_Checked" AutomationProperties.Name="快速点名" ToolTip="快速点名">
-                        <StackPanel Orientation="Horizontal"><TextBlock Text="⌨" Width="25"/><TextBlock x:Name="QuickNavLabel" Text="快速点名"/></StackPanel>
+                        <StackPanel Orientation="Horizontal"><Grid Width="25"><Path Style="{StaticResource NavIcon}" Data="{StaticResource NavIconQuickGeometry}"/></Grid><TextBlock x:Name="QuickNavLabel" Text="快速点名"/></StackPanel>
                     </RadioButton>
                     <RadioButton GroupName="Navigation" Style="{StaticResource NavRadio}" Tag="Records" Checked="Nav_Checked" AutomationProperties.Name="本场记录" ToolTip="本场记录">
-                        <StackPanel Orientation="Horizontal"><TextBlock Text="▤" Width="25"/><TextBlock x:Name="RecordsNavLabel" Text="本场记录"/></StackPanel>
+                        <StackPanel Orientation="Horizontal"><Grid Width="25"><Path Style="{StaticResource NavIcon}" Data="{StaticResource NavIconRecordsGeometry}"/></Grid><TextBlock x:Name="RecordsNavLabel" Text="本场记录"/></StackPanel>
                     </RadioButton>
                     <RadioButton GroupName="Navigation" Style="{StaticResource NavRadio}" Tag="Catalog" Checked="Nav_Checked" AutomationProperties.Name="资料库" ToolTip="资料库">
-                        <StackPanel Orientation="Horizontal"><TextBlock Text="◫" Width="25"/><TextBlock x:Name="CatalogNavLabel" Text="资料库"/></StackPanel>
+                        <StackPanel Orientation="Horizontal"><Grid Width="25"><Path Style="{StaticResource NavIcon}" Data="{StaticResource NavIconCatalogGeometry}"/></Grid><TextBlock x:Name="CatalogNavLabel" Text="资料库"/></StackPanel>
                     </RadioButton>
                     <RadioButton x:Name="RecordingNav" GroupName="Navigation" Style="{StaticResource NavRadio}" Tag="Recording" Checked="Nav_Checked" AutomationProperties.Name="录屏和麦克风" AutomationProperties.AutomationId="nav-recording" ToolTip="录屏 / 麦克风">
-                        <StackPanel Orientation="Horizontal"><TextBlock Text="●" Width="25"/><TextBlock x:Name="RecordingNavLabel" Text="录屏 / 麦克风"/></StackPanel>
+                        <StackPanel Orientation="Horizontal"><Grid Width="25"><Path Style="{StaticResource NavIcon}" Data="{StaticResource NavIconRecordingGeometry}"/></Grid><TextBlock x:Name="RecordingNavLabel" Text="录屏 / 麦克风"/></StackPanel>
                     </RadioButton>
                     <RadioButton GroupName="Navigation" Style="{StaticResource NavRadio}" Tag="Lan" Checked="Nav_Checked" AutomationProperties.Name="连接手机" AutomationProperties.AutomationId="nav-lan" ToolTip="连接手机">
-                        <StackPanel Orientation="Horizontal"><TextBlock Text="☎" Width="25"/><TextBlock x:Name="LanNavLabel" Text="连接手机"/></StackPanel>
+                        <StackPanel Orientation="Horizontal"><Grid Width="25"><Path Style="{StaticResource NavIcon}" Data="{StaticResource NavIconLanGeometry}"/></Grid><TextBlock x:Name="LanNavLabel" Text="连接手机"/></StackPanel>
                     </RadioButton>
                     <RadioButton GroupName="Navigation" Style="{StaticResource NavRadio}" Tag="Training" Checked="Nav_Checked" AutomationProperties.Name="训练数据" AutomationProperties.AutomationId="nav-training" ToolTip="训练数据">
-                        <StackPanel Orientation="Horizontal"><TextBlock Text="◈" Width="25"/><TextBlock x:Name="TrainingNavLabel" Text="训练数据"/></StackPanel>
+                        <StackPanel Orientation="Horizontal"><Grid Width="25"><Path Style="{StaticResource NavIcon}" Data="{StaticResource NavIconTrainingGeometry}"/></Grid><TextBlock x:Name="TrainingNavLabel" Text="训练数据"/></StackPanel>
                     </RadioButton>
                     <RadioButton GroupName="Navigation" Style="{StaticResource NavRadio}" Tag="Settings" Checked="Nav_Checked" AutomationProperties.Name="设置" ToolTip="设置">
-                        <StackPanel Orientation="Horizontal"><TextBlock Text="⚙" Width="25"/><TextBlock x:Name="SettingsNavLabel" Text="设置"/></StackPanel>
+                        <StackPanel Orientation="Horizontal"><Grid Width="25"><Path Style="{StaticResource NavIcon}" Data="{StaticResource NavIconSettingsGeometry}"/></Grid><TextBlock x:Name="SettingsNavLabel" Text="设置"/></StackPanel>
                     </RadioButton>
                 </StackPanel>
                 <StackPanel Grid.Row="2">
-                    <Border x:Name="LocalStatusCard" Margin="10,10,10,14" Padding="11" CornerRadius="9" Background="{DynamicResource SuccessSoftBrush}">
-                        <TextBlock x:Name="LocalStatusTitle" Text="●  本地录入" Foreground="{DynamicResource SuccessBrush}" FontSize="12" FontWeight="SemiBold"/>
+                    <Border x:Name="LocalStatusCard" Margin="10,10,10,14" Padding="11" CornerRadius="{StaticResource ControlCornerRadius}" Background="{DynamicResource SuccessSoftBrush}">
+                        <TextBlock x:Name="LocalStatusTitle" Text="●  本地录入" Foreground="{DynamicResource SuccessBrush}" FontSize="{DynamicResource FontSizeSmall}" FontWeight="SemiBold"/>
                     </Border>
-                    <TextBlock x:Name="SidebarAttributionText" Margin="14,0,12,12" FontSize="10" LineHeight="14"
+                    <TextBlock x:Name="SidebarAttributionText" Margin="14,0,12,12" FontSize="{DynamicResource FontSizeCaption}" LineHeight="{DynamicResource LineHeightCaption}"
                                Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"
                                AutomationProperties.AutomationId="sidebar-attribution"
                                Text="BA4THG（HX-Wrdzgzs）&#x0a;原作者 / 开发与维护&#x0a;https://github.com/HX-Wrdzgzs/ham-checkin-assistant"/>
@@ -73,12 +96,12 @@
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" MinWidth="0"/><ColumnDefinition Width="1.05*" MinWidth="0"/></Grid.ColumnDefinitions>
                     <StackPanel Grid.Row="0" Grid.Column="0" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="{Binding SessionTitle}" FontSize="18" FontWeight="Bold"/>
-                            <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="10" Padding="9,3" Margin="10,0,0,0">
-                                <TextBlock Text="{Binding SessionStatus}" FontSize="11" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold"/>
+                            <TextBlock Text="{Binding SessionTitle}" FontSize="{DynamicResource FontSizeTitle}" FontWeight="Bold"/>
+                            <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="{StaticResource ControlCornerRadius}" Padding="9,3" Margin="10,0,0,0">
+                                <TextBlock Text="{Binding SessionStatus}" FontSize="{DynamicResource FontSizeLabel}" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold"/>
                             </Border>
                         </StackPanel>
-                        <TextBlock Text="{Binding SessionMeta}" Margin="0,5,0,0" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding SessionMeta}" Margin="0,5,0,0" FontSize="{DynamicResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
                     <WrapPanel x:Name="HeaderActionsPanel" Grid.Row="0" Grid.Column="1" MaxWidth="520" MinWidth="0" VerticalAlignment="Center" HorizontalAlignment="Right">
                         <Button x:Name="NewSessionButton" AutomationProperties.AutomationId="new-session" Style="{StaticResource BaseButton}" Content="新建场次" Margin="0,0,6,0" Click="NewSession_Click"/>
@@ -100,17 +123,17 @@
                 <pages:SettingsPage x:Name="SettingsPage" Tag="Settings" Visibility="Collapsed"/>
             </Grid>
 
-            <Border Grid.Row="2" Background="{DynamicResource HeaderBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="16,0"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Ellipse Width="7" Height="7" Fill="{DynamicResource SuccessBrush}" Margin="0,0,7,0"/><TextBlock x:Name="MainStatusText" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis"/></StackPanel><TextBlock Grid.Column="1" Text="{Binding TaskSummary}" FontSize="10" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/></Grid></Border>
+            <Border Grid.Row="2" Background="{DynamicResource HeaderBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="16,0"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Ellipse Width="7" Height="7" Fill="{DynamicResource SuccessBrush}" Margin="0,0,7,0"/><TextBlock x:Name="MainStatusText" FontSize="{DynamicResource FontSizeLabel}" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis"/></StackPanel><TextBlock Grid.Column="1" Text="{Binding TaskSummary}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/></Grid></Border>
             <Border x:Name="SuccessFlash" Grid.RowSpan="3" Background="{DynamicResource SuccessSoftBrush}" IsHitTestVisible="False" Opacity="0"/>
             <Border x:Name="AttributionBanner" Grid.Row="1" VerticalAlignment="Bottom" HorizontalAlignment="Center"
-                    Margin="0,0,0,12" MaxWidth="760" Padding="18,10" CornerRadius="10" Panel.ZIndex="20"
+                    Margin="0,0,0,12" MaxWidth="760" Padding="18,10" CornerRadius="{StaticResource ControlCornerRadius}" Panel.ZIndex="20"
                     Focusable="False" IsHitTestVisible="False" Opacity="1" Visibility="Visible"
                     Background="{DynamicResource AccentSoftBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1"
                     AutomationProperties.AutomationId="startup-attribution">
                 <StackPanel>
-                    <TextBlock Text="本软件作者" FontSize="10" Foreground="{DynamicResource MutedBrush}"/>
-                    <TextBlock x:Name="AttributionAuthorText" Text="BA4THG（HX-Wrdzgzs） · 原作者 / 开发与维护" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}"/>
-                    <TextBlock x:Name="AttributionUrlText" Text="https://github.com/HX-Wrdzgzs/ham-checkin-assistant" FontSize="11" Foreground="{DynamicResource MutedBrush}"/>
+                    <TextBlock Text="本软件作者" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource MutedBrush}"/>
+                    <TextBlock x:Name="AttributionAuthorText" Text="BA4THG（HX-Wrdzgzs） · 原作者 / 开发与维护" FontSize="{DynamicResource FontSizeBodyLarge}" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}"/>
+                    <TextBlock x:Name="AttributionUrlText" Text="https://github.com/HX-Wrdzgzs/ham-checkin-assistant" FontSize="{DynamicResource FontSizeLabel}" Foreground="{DynamicResource MutedBrush}"/>
                 </StackPanel>
             </Border>
         </Grid>

@@ -23,41 +23,41 @@
         <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <StackPanel>
-                <TextBlock Text="{Binding DialogTitle}" FontSize="{StaticResource FontSizeInput}" FontWeight="Bold"/>
-                <TextBlock Text="{Binding SessionLine}" Foreground="{DynamicResource MutedBrush}" FontSize="{StaticResource FontSizeSmall}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding DialogTitle}" FontSize="{DynamicResource FontSizeInput}" FontWeight="Bold"/>
+                <TextBlock Text="{Binding SessionLine}" Foreground="{DynamicResource MutedBrush}" FontSize="{DynamicResource FontSizeSmall}" Margin="0,4,0,0" TextWrapping="Wrap"/>
             </StackPanel>
             <Border Grid.Column="1" Style="{StaticResource StateBanner.Info}" VerticalAlignment="Center" Margin="12,0,0,0" Padding="{StaticResource CompactPadding}">
-                <TextBlock Text="只修改当前字段" Foreground="{DynamicResource AccentBrush}" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold"/>
+                <TextBlock Text="只修改当前字段" Foreground="{DynamicResource AccentBrush}" FontSize="{DynamicResource FontSizeSmall}" FontWeight="SemiBold"/>
             </Border>
         </Grid>
 
         <Border Grid.Row="1" Style="{StaticResource CardBorder}" Padding="12" Margin="0,13,0,9">
             <StackPanel>
-                <TextBlock Text="当前值" FontSize="{StaticResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}"/>
-                <TextBlock Text="{Binding CurrentValueDisplay}" FontSize="15" FontWeight="SemiBold" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                <TextBlock Text="当前值" FontSize="{DynamicResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}"/>
+                <TextBlock Text="{Binding CurrentValueDisplay}" FontSize="{DynamicResource FontSizeEmphasis}" FontWeight="SemiBold" Margin="0,3,0,0" TextWrapping="Wrap"/>
             </StackPanel>
         </Border>
 
         <Border Grid.Row="2" Style="{StaticResource CardBorder}" Padding="12" Margin="0,0,0,9">
             <StackPanel>
-                <TextBlock Text="快捷输入" FontSize="{StaticResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}"/>
-                <TextBox x:Name="EditBox" Style="{StaticResource InputTextBox}" FontSize="{StaticResource FontSizeInput}" Margin="0,5,0,0"
+                <TextBlock Text="快捷输入" FontSize="{DynamicResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}"/>
+                <TextBox x:Name="EditBox" Style="{StaticResource InputTextBox}" FontSize="{DynamicResource FontSizeInput}" Margin="0,5,0,0"
                          Text="{Binding EditText, UpdateSourceTrigger=PropertyChanged}"
                          TextChanged="EditBox_TextChanged" PreviewKeyDown="EditBox_PreviewKeyDown"/>
-                <TextBlock Text="{Binding PreviewLine}" Margin="3,7,0,0" Foreground="{DynamicResource AccentBrush}" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding PreviewLine}" Margin="3,7,0,0" Foreground="{DynamicResource AccentBrush}" FontSize="{DynamicResource FontSizeSmall}" TextWrapping="Wrap"/>
             </StackPanel>
         </Border>
 
         <Border Grid.Row="3" Style="{StaticResource CardBorder}" Padding="12" Margin="0,0,0,9">
             <StackPanel>
-                <TextBlock Text="候选" FontSize="{StaticResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}"/>
+                <TextBlock Text="候选" FontSize="{DynamicResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}"/>
                 <ListBox ItemsSource="{Binding Candidates}" SelectedItem="{Binding SelectedCandidate}"
                          BorderThickness="0" Background="Transparent" Margin="0,4,0,0" MaxHeight="90" SelectionChanged="Candidates_SelectionChanged">
                     <ListBox.ItemTemplate>
-                        <DataTemplate><TextBlock Text="{Binding}" Padding="5,3" FontSize="{StaticResource FontSizeBody}"/></DataTemplate>
+                        <DataTemplate><TextBlock Text="{Binding}" Padding="5,3" FontSize="{DynamicResource FontSizeBody}"/></DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>
-                <TextBlock Text="{Binding SourceLine}" FontSize="{StaticResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding SourceLine}" FontSize="{DynamicResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap"/>
             </StackPanel>
         </Border>
 
@@ -71,11 +71,11 @@
                 </Grid.RowDefinitions>
                 <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                    <TextBlock Text="本行未识别内容" FontSize="{StaticResource FontSizeBody}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    <TextBlock Text="本行未识别内容" FontSize="{DynamicResource FontSizeBody}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                     <Button Grid.Column="1" Content="复制全部  Ctrl+Shift+C" Style="{StaticResource BaseButton}" Click="CopyAll_Click" Margin="6,0,5,0"/>
                     <Button Grid.Column="2" Content="复制选中" Style="{StaticResource BaseButton}" Click="CopyOne_Click"/>
                 </Grid>
-                <TextBlock Grid.Row="1" Text="双击片段填入当前字段；仅明确采用的片段会在保存后移除。" FontSize="{StaticResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,6" TextWrapping="Wrap"/>
+                <TextBlock Grid.Row="1" Text="双击片段填入当前字段；仅明确采用的片段会在保存后移除。" FontSize="{DynamicResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,6" TextWrapping="Wrap"/>
                 <ItemsControl Grid.Row="2" ItemsSource="{Binding UnmatchedTokens}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
@@ -87,10 +87,10 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
                 <Border x:Name="EmptyUnmatchedBanner" Grid.Row="2" Style="{StaticResource StateBanner.Success}" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Collapsed">
-                    <TextBlock Text="本行没有未识别内容。" FontSize="{StaticResource FontSizeSmall}" Foreground="{DynamicResource SuccessBrush}" TextWrapping="Wrap"/>
+                    <TextBlock Text="本行没有未识别内容。" FontSize="{DynamicResource FontSizeSmall}" Foreground="{DynamicResource SuccessBrush}" TextWrapping="Wrap"/>
                 </Border>
                 <TextBox Grid.Row="3" Text="{Binding RawInputDisplay, Mode=OneWay}" IsReadOnly="True" Style="{StaticResource InputTextBox}"
-                         Background="{DynamicResource SurfaceAltBrush}" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap"
+                         Background="{DynamicResource SurfaceAltBrush}" FontSize="{DynamicResource FontSizeSmall}" TextWrapping="Wrap"
                          VerticalScrollBarVisibility="Auto" Margin="0,5,0,0" AutomationProperties.Name="原始录入（只读）"/>
             </Grid>
         </Border>

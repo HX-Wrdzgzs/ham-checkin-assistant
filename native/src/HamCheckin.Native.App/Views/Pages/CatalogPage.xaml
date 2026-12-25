@@ -10,16 +10,16 @@
       d:DesignWidth="1120" d:DesignHeight="740">
     <Grid.Resources>
         <Style x:Key="CatalogSectionTitle" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource {x:Type TextBlock}}">
-            <Setter Property="FontSize" Value="{StaticResource FontSizeBody}"/>
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeBody}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
         </Style>
         <Style x:Key="CatalogHint" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource {x:Type TextBlock}}">
-            <Setter Property="FontSize" Value="{StaticResource FontSizeSmall}"/>
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeSmall}"/>
             <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
         <Style x:Key="CatalogStatus" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource {x:Type TextBlock}}">
-            <Setter Property="FontSize" Value="{StaticResource FontSizeSmall}"/>
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeSmall}"/>
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
@@ -38,7 +38,7 @@
         <RowDefinition Height="*"/>
     </Grid.RowDefinitions>
 
-    <TextBlock Text="资料库" FontSize="{StaticResource FontSizeInput}" FontWeight="Bold" Margin="0,0,0,12"/>
+    <TextBlock Text="资料库" FontSize="{DynamicResource FontSizeInput}" FontWeight="Bold" Margin="0,0,0,12"/>
 
     <Grid Grid.Row="1" MinHeight="0">
         <Grid.ColumnDefinitions>
@@ -95,7 +95,7 @@
                         <ColumnDefinition Width="*" MinWidth="0"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <TextBox Style="{StaticResource InputTextBox}" FontSize="{StaticResource FontSizeBody}"
+                    <TextBox Style="{StaticResource InputTextBox}" FontSize="{DynamicResource FontSizeBody}"
                              Text="{Binding CatalogQuery, UpdateSourceTrigger=PropertyChanged}"
                              AutomationProperties.Name="搜索本地型号关键词"/>
                     <Button Grid.Column="1" Style="{StaticResource PrimaryButton}" Content="搜索本地型号" Command="{Binding SearchCatalogCommand}" Margin="8,0,0,0"/>

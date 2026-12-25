@@ -19,6 +19,7 @@ public partial class QuickWindow : Window
     public QuickWindow()
     {
         InitializeComponent();
+        WindowPlacement.Attach(this);
         SourceInitialized += (_, _) => WindowsBackdrop.Apply(this);
         TextCompositionManager.AddPreviewTextInputStartHandler(QuickInputBox, QuickInputBox_TextInputStart);
         TextCompositionManager.AddPreviewTextInputUpdateHandler(QuickInputBox, QuickInputBox_TextInputUpdate);
