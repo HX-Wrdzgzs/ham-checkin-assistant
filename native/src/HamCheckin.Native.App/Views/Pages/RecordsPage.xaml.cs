@@ -1,4 +1,6 @@
+using System.ComponentModel;
 using System.IO;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -19,10 +21,17 @@ public partial class RecordsPage : Grid, IDisposable
     private bool? _recordLayoutCompact;
     private bool _showRecordDetails = true;
     private double _shellWidth;
+    private DependencyPropertyDescriptor? _currentCellDescriptor;
+    private EventHandler? _currentCellValueChanged;
 
     public RecordsPage()
     {
         InitializeComponent();
+        // FullRow 选中模式下，同一已选行内移动 CurrentCell（点击别的单元格/左右方向键）不触发 SelectionChanged，
+        // 「编辑所选字段」启用态必须由 CurrentCell 依赖属性变化直接驱动。
+        _currentCellDescriptor = DependencyPropertyDescriptor.FromProperty(DataGrid.CurrentCellProperty, typeof(DataGrid));
+        _currentCellValueChanged = (_, _) => UpdateRecordEditButtonState();
+        _currentCellDescriptor.AddValueChanged(RecordsGrid, _currentCellValueChanged);
     }
 
     private void Page_DataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
@@ -40,6 +49,7 @@ public partial class RecordsPage : Grid, IDisposable
             _viewModel.ExportRequested += ViewModel_ExportRequested;
             _viewModel.RecordLocateRequested += ViewModel_RecordLocateRequested;
             UpdateRecordEditButtonState();
+            EmptyGridScrollExtent.Wire(RecordsGrid, _viewModel.RecordEntries);
         }
     }
 
@@ -66,6 +76,9 @@ public partial class RecordsPage : Grid, IDisposable
             ? new GridLength(compact ? 1.0 : 1, GridUnitType.Star)
             : new GridLength(0);
         RecordDetailsBorder.Visibility = showDetails ? Visibility.Visible : Visibility.Collapsed;
+        // compact 态展开详情时列表列被压窄，换行提示文本会把 Auto 行高撑成竖条（实机约 490px）；
+        // 仅此状态收起提示，工具栏保持横排单行。
+        RecordHintText.Visibility = compact && showDetails ? Visibility.Collapsed : Visibility.Visible;
         ToggleRecordDetailsButton.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
         ToggleRecordDetailsButton.Content = _showRecordDetails ? "收起详情" : "显示详情";
     }
@@ -171,9 +184,7 @@ public partial class RecordsPage : Grid, IDisposable
         }
 
         var selected = RecordsGrid.SelectedItem as CheckinEntry;
-        var columnIndex = RecordsGrid.SelectedCells.Count > 0
-            ? RecordsGrid.SelectedCells[0].Column.DisplayIndex
-            : -1;
+        var columnIndex = RecordsGrid.CurrentCell.Column is { } currentColumn ? currentColumn.DisplayIndex : -1;
         EditSelectedFieldButton.IsEnabled = selected is not null
             && _viewModel?.IsSessionWritable == true
             && CheckinGridEditing.FieldFromColumn(columnIndex, false) is not null;
@@ -183,26 +194,34 @@ public partial class RecordsPage : Grid, IDisposable
     {
         if (_viewModel?.IsSessionWritable != true
             || RecordsGrid.SelectedItem is not CheckinEntry row
-            || RecordsGrid.SelectedCells.Count == 0)
+            || RecordsGrid.CurrentCell.Column is not { } column)
         {
             return;
         }
 
-        var field = CheckinGridEditing.FieldFromColumn(RecordsGrid.SelectedCells[0].Column.DisplayIndex, false);
+        var field = CheckinGridEditing.FieldFromColumn(column.DisplayIndex, false);
         if (field is not null)
         {
-            _ = CheckinGridEditing.OpenEditorAsync(this, _viewModel, row, field.Value);
+            _ = CheckinGridEditing.OpenEditorAsync(this, _viewModel, row, field.Value, RecordsGrid);
         }
     }
 
     public void Dispose()
     {
+        if (_currentCellDescriptor is not null && _currentCellValueChanged is not null)
+        {
+            _currentCellDescriptor.RemoveValueChanged(RecordsGrid, _currentCellValueChanged);
+            _currentCellDescriptor = null;
+            _currentCellValueChanged = null;
+        }
+
         if (_subscribedViewModel is not null)
         {
             _subscribedViewModel.ExportRequested -= ViewModel_ExportRequested;
             _subscribedViewModel.RecordLocateRequested -= ViewModel_RecordLocateRequested;
             _subscribedViewModel = null;
         }
+        EmptyGridScrollExtent.Unwire(RecordsGrid);
         GC.SuppressFinalize(this);
     }
 }
@@ -222,7 +241,7 @@ internal static class CheckinGridEditing
             var field = FieldFromColumn(cell.Column?.DisplayIndex ?? -1, quickGrid);
             if (field is not null)
             {
-                _ = OpenEditorAsync(owner, viewModel, row, field.Value);
+                _ = OpenEditorAsync(owner, viewModel, row, field.Value, grid);
                 e.Handled = true;
             }
         }
@@ -239,17 +258,18 @@ internal static class CheckinGridEditing
         {
             return;
         }
-        var index = grid.SelectedCells.Count > 0 ? grid.SelectedCells[0].Column.DisplayIndex : -1;
+        // FullRow 选中会选中整行全部单元格，SelectedCells[0] 不再代表用户操作的列；字段以焦点单元格 CurrentCell 为准。
+        var index = grid.CurrentCell.Column is { } column ? column.DisplayIndex : -1;
         var field = FieldFromColumn(index, quickGrid);
         if (field is not null)
         {
-            _ = OpenEditorAsync(owner, viewModel, row, field.Value);
+            _ = OpenEditorAsync(owner, viewModel, row, field.Value, grid);
             e.Handled = true;
         }
     }
 
     internal static async Task OpenEditorAsync(
-        FrameworkElement owner, MainViewModel viewModel, CheckinEntry row, FieldKind field)
+        FrameworkElement owner, MainViewModel viewModel, CheckinEntry row, FieldKind field, DataGrid grid)
     {
         try
         {
@@ -266,11 +286,35 @@ internal static class CheckinGridEditing
             if (window.ShowDialog() == true && window.Commit is not null)
             {
                 await viewModel.ApplyFieldEditAsync(window.Commit);
+                RestoreSelection(grid, row.Id);
             }
         }
         catch (Exception exception)
         {
             MessageBox.Show(exception.Message, "字段修改未保存", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    // ReplaceCheckin 换入新实例，旧选中项随容器移出集合；保存后按 Id 重选并恢复 CurrentCell，
+    // 详情面板原位刷新新值，无需用户重选行。
+    private static void RestoreSelection(DataGrid grid, long editedId)
+    {
+        if (grid.ItemsSource is not IEnumerable<CheckinEntry> rows)
+        {
+            return;
+        }
+
+        var updated = rows.FirstOrDefault(checkin => checkin.Id == editedId);
+        if (updated is null)
+        {
+            return;
+        }
+
+        var column = grid.CurrentCell.Column;
+        grid.SelectedItem = updated;
+        if (column is not null)
+        {
+            grid.CurrentCell = new DataGridCellInfo(updated, column);
         }
     }
 

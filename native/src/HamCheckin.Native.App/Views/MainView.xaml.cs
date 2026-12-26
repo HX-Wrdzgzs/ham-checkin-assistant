@@ -49,9 +49,10 @@ public partial class MainView : UserControl, IDisposable
     }
 
     // Pages are initialized by InitializeComponent; FindName and ShowPage must
-    // share the same ordered page set after that point.
-    private Grid[] GetHostedPages() =>
-        new Grid[] { QuickPage, RecordsPage, CatalogPage, RecordingPage, LanPage, TrainingPage, SettingsPage };
+    // share the same ordered page set after that point. TrainingPage 根为 ScrollViewer
+    // （#352/F5 页面级垂直滚动），其余页根为 Grid，统一按 FrameworkElement 托管。
+    private FrameworkElement[] GetHostedPages() =>
+        new FrameworkElement[] { QuickPage, RecordsPage, CatalogPage, RecordingPage, LanPage, TrainingPage, SettingsPage };
 
     private void Root_Loaded(object sender, RoutedEventArgs e)
     {

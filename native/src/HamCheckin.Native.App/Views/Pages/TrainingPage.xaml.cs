@@ -6,7 +6,7 @@ using Microsoft.Win32;
 
 namespace HamCheckin.Native.App.Views.Pages;
 
-public partial class TrainingPage : Grid
+public partial class TrainingPage : ScrollViewer
 {
     private MainViewModel? _viewModel;
 
@@ -14,8 +14,14 @@ public partial class TrainingPage : Grid
 
     private TrainingViewModel? Training => _viewModel?.Training;
 
-    private void Page_DataContextChanged(object sender, DependencyPropertyChangedEventArgs e) =>
+    private void Page_DataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
         _viewModel = e.NewValue as MainViewModel;
+        if (_viewModel is { Training: { } training })
+        {
+            EmptyGridScrollExtent.Wire(TrainingSampleGrid, training.Samples);
+        }
+    }
 
     // 页面可见时才读库：训练数据不占录入热路径的时间，也不需要后台轮询。
     private async void Page_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)

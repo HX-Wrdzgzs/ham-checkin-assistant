@@ -102,13 +102,14 @@
                 </Grid>
 
                 <Grid Grid.Row="4" MinHeight="0">
-                    <DataGrid ItemsSource="{Binding CatalogResults}" AutoGenerateColumns="False" MinWidth="0"
+                    <DataGrid x:Name="CatalogResultsGrid" ItemsSource="{Binding CatalogResults}" AutoGenerateColumns="False" MinWidth="0"
+                              HorizontalScrollBarVisibility="Auto"
                               AutomationProperties.AutomationId="catalog-results" AutomationProperties.Name="本地型号搜索结果">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="标准名称" Binding="{Binding StandardName}" Width="1.45*"/>
-                            <DataGridTextColumn Header="官方型号" Binding="{Binding Model}" Width="1*"/>
-                            <DataGridTextColumn Header="类别" Binding="{Binding DeviceClass}" Width="1.1*"/>
-                            <DataGridTextColumn Header="申请单位" Binding="{Binding Applicant}" Width="1.5*"/>
+                            <DataGridTextColumn Header="标准名称" Binding="{Binding StandardName}" Width="1.45*" MinWidth="112" ElementStyle="{StaticResource EllipsizedDataGridText}"/>
+                            <DataGridTextColumn Header="官方型号" Binding="{Binding Model}" Width="1*" MinWidth="112" ElementStyle="{StaticResource EllipsizedDataGridText}"/>
+                            <DataGridTextColumn Header="类别" Binding="{Binding DeviceClass}" Width="1.1*" MinWidth="64" ElementStyle="{StaticResource EllipsizedDataGridText}"/>
+                            <DataGridTextColumn Header="申请单位" Binding="{Binding Applicant}" Width="1.5*" MinWidth="112" ElementStyle="{StaticResource EllipsizedDataGridText}"/>
                             <DataGridTextColumn Header="来源" Binding="{Binding Source}" Width="100"/>
                         </DataGrid.Columns>
                     </DataGrid>

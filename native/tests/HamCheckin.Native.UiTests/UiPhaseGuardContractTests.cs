@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Text.RegularExpressions;
 using System.Windows;
@@ -140,6 +141,155 @@ public sealed class UiPhaseGuardContractTests
         Assert.True(offenders.Count == 0,
             "字号/高度令牌必须用 DynamicResource 引用（否则跟随系统文本缩放失效）：\n"
             + string.Join("\n", offenders));
+    }
+
+    [Fact]
+    public void AffectedDataGridColumnsAvoidPureFixedWidthAndLongTextEllipsizes()
+    {
+        // P5 实机验收：≥125% 文本缩放下固定宽列头/单元格被裁切。守护合同：
+        // QuickPage/RecordsPage 的定宽文本列必须为 Auto+MinWidth（100% 由 MinWidth 保住原宽、≥125% 随内容自扩），
+        // 不得回退为纯数字固定宽；QTH/设备/天线长文本列必须挂省略号 ElementStyle。
+        var flexibleHeaders = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "#", "时间", "呼号", "功率", "信号", "序号", "待修正"
+        };
+        var ellipsisHeaders = new HashSet<string>(StringComparer.Ordinal) { "QTH", "设备", "天线" };
+        var numericWidth = new Regex(@"^\d+(\.\d+)?$");
+
+        foreach (var page in new[] { "QuickPage.xaml", "RecordsPage.xaml" })
+        {
+            var path = Path.Combine(AppSourceDirectory(), "Views", "Pages", page);
+            var document = XDocument.Load(path);
+            var columns = document.Descendants(XName.Get("DataGridTextColumn", XamlPresentationNs)).ToArray();
+            Assert.NotEmpty(columns);
+
+            foreach (var column in columns)
+            {
+                var header = (string?)column.Attribute("Header");
+                var width = (string?)column.Attribute("Width");
+                var minWidth = (string?)column.Attribute("MinWidth");
+                var elementStyle = (string?)column.Attribute("ElementStyle");
+                Assert.NotNull(header);
+
+                Assert.False(numericWidth.IsMatch(width ?? string.Empty),
+                    $"{page} 列「{header}」回退为纯固定宽度 {width}，必须改回 Auto+MinWidth 或星宽。");
+
+                if (flexibleHeaders.Contains(header!))
+                {
+                    Assert.Equal("Auto", width);
+                    Assert.NotNull(minWidth);
+                    Assert.True(numericWidth.IsMatch(minWidth!), $"列「{header}」MinWidth 应为数字，实际：{minWidth}。");
+                }
+
+                if (ellipsisHeaders.Contains(header!))
+                {
+                    Assert.Contains("EllipsizedDataGridText", elementStyle ?? string.Empty);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void OverflowProneDataGridsKeepHorizontalScrollReachable()
+    {
+        // P5 实机验收（#346）：窄窗下列最小总宽超过视口时末列被裁且无滚动条。守护合同：
+        // 记录/训练/资料库列表网格必须显式 HorizontalScrollBarVisibility="Auto"——
+        // 无溢出不显滚动条（宽窗零变化），溢出时末列经滚动可达；不得回退 Hidden/Disabled/缺省。
+        var expected = new (string Page, string Grid)[]
+        {
+            ("QuickPage.xaml", "RecentGrid"),
+            ("RecordsPage.xaml", "RecordsGrid"),
+            ("TrainingPage.xaml", "training-sample-grid"),
+            ("CatalogPage.xaml", "catalog-results"),
+        };
+
+        foreach (var (page, grid) in expected)
+        {
+            var document = XDocument.Load(Path.Combine(AppSourceDirectory(), "Views", "Pages", page));
+            var dataGrid = document.Descendants(XName.Get("DataGrid", XamlPresentationNs))
+                .FirstOrDefault(element =>
+                    string.Equals((string?)element.Attribute(XName.Get("Name", XamlNamespace)), grid, StringComparison.Ordinal)
+                    || string.Equals((string?)element.Attribute("AutomationProperties.AutomationId"), grid, StringComparison.Ordinal));
+            Assert.NotNull(dataGrid);
+
+            var visibility = (string?)dataGrid!.Attribute("HorizontalScrollBarVisibility");
+            Assert.True(visibility is "Auto" or "Visible",
+                $"{page} 网格「{grid}」必须显式 HorizontalScrollBarVisibility=Auto（溢出时末列可达），实际：{visibility ?? "(缺省)"}。");
+        }
+    }
+
+    [Fact]
+    public void CatalogStarWidthTextColumnsKeepNumericMinWidth()
+    {
+        // #346/#349：星宽列在窄窗/150% 下份额低于列头宽时列头被硬裁。守护合同：
+        // Catalog/Quick/Records/Training 四个列表页的星宽文本列（含纯 *）必须带数字 MinWidth
+        // （150% 列头宽下限），不得回退为纯星宽。
+        var starWidth = new Regex(@"^\d*(\.\d+)?\*$");
+        var numericWidth = new Regex(@"^\d+(\.\d+)?$");
+
+        foreach (var page in new[] { "CatalogPage.xaml", "QuickPage.xaml", "RecordsPage.xaml", "TrainingPage.xaml" })
+        {
+            var document = XDocument.Load(Path.Combine(AppSourceDirectory(), "Views", "Pages", page));
+            var columns = document.Descendants(XName.Get("DataGridTextColumn", XamlPresentationNs))
+                .Where(column => starWidth.IsMatch((string?)column.Attribute("Width") ?? string.Empty))
+                .ToArray();
+            Assert.NotEmpty(columns);
+
+            foreach (var column in columns)
+            {
+                var header = (string?)column.Attribute("Header");
+                Assert.NotNull(header);
+                var minWidth = (string?)column.Attribute("MinWidth");
+                Assert.True(numericWidth.IsMatch(minWidth ?? string.Empty),
+                    $"{page} 星宽列「{header}」必须有数字 MinWidth（150% 列头宽下限），实际：{minWidth ?? "(null)"}。");
+            }
+        }
+    }
+
+    [Fact]
+    public void CjkDataGridHeaderColumnsKeepMinWidthAt200Percent()
+    {
+        // #352/F4 实机验收：150% 窄窗下 Auto 列在空间不足时钳制到 MinWidth（与滚动位置无关，
+        // 空态/有数据同现），「待修正」列头 58 < 70 被硬裁约 1 字形。守护合同：含 CJK 表头的
+        // 文本列钳制下限必须 ≥ CJK 字数×24+16（200% 推导：FontSizeSmall 12×2=24/字 + 16 内边距），
+        // 一次覆盖 125/150/200%；定宽列以 Width 为下限（不会被钳制）；Latin/数字/标点不计。
+        var cjk = new Regex(@"[\u4E00-\u9FFF]");
+        var numericWidth = new Regex(@"^\d+(\.\d+)?$");
+
+        foreach (var page in new[] { "CatalogPage.xaml", "QuickPage.xaml", "RecordsPage.xaml", "TrainingPage.xaml" })
+        {
+            var document = XDocument.Load(Path.Combine(AppSourceDirectory(), "Views", "Pages", page));
+            var columns = document.Descendants(XName.Get("DataGridTextColumn", XamlPresentationNs)).ToArray();
+            Assert.NotEmpty(columns);
+
+            foreach (var column in columns)
+            {
+                var header = (string?)column.Attribute("Header");
+                Assert.NotNull(header);
+                var cjkCount = cjk.Count(header!);
+                if (cjkCount == 0)
+                {
+                    continue;
+                }
+
+                var required = cjkCount * 24 + 16;
+                var minWidth = (string?)column.Attribute("MinWidth");
+                var width = (string?)column.Attribute("Width");
+                var floor = numericWidth.IsMatch(minWidth ?? string.Empty)
+                    ? double.Parse(minWidth!, CultureInfo.InvariantCulture)
+                    : numericWidth.IsMatch(width ?? string.Empty)
+                        ? double.Parse(width!, CultureInfo.InvariantCulture)
+                        : -1;
+
+                if (floor < 0)
+                {
+                    Assert.Fail($"{page} 列「{header}」无数字 MinWidth/定宽，Auto/星宽列头在空间不足时会被钳制硬裁（需 ≥{required}）。");
+                }
+
+                Assert.True(floor >= required,
+                    $"{page} 列「{header}」（{cjkCount} 个 CJK）钳制下限 {floor:0} < 200% 列头所需 {required}，列头将被硬裁。");
+            }
+        }
     }
 
     [Fact]

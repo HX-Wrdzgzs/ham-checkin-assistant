@@ -13,8 +13,14 @@ public partial class CatalogPage : Grid
         InitializeComponent();
     }
 
-    private void Page_DataContextChanged(object sender, DependencyPropertyChangedEventArgs e) =>
+    private void Page_DataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
         _viewModel = e.NewValue as MainViewModel;
+        if (_viewModel is not null)
+        {
+            EmptyGridScrollExtent.Wire(CatalogResultsGrid, _viewModel.CatalogResults);
+        }
+    }
 
     private async void DownloadProvince_Click(object sender, RoutedEventArgs e)
     {

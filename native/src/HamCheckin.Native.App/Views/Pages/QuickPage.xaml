@@ -102,16 +102,16 @@
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                 <Grid Margin="13,10,13,4"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="本场最近记录" FontSize="{DynamicResource FontSizeBody}" FontWeight="SemiBold" VerticalAlignment="Center"/><TextBlock Grid.Column="1" Text="{Binding NextSequence, StringFormat=下一序号 {0}}" FontSize="{DynamicResource FontSizeSmall}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/></Grid>
                 <Grid Grid.Row="1" MinHeight="0">
-                    <DataGrid x:Name="RecentGrid" ItemsSource="{Binding Checkins}" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" SelectionUnit="Cell" PreviewMouseDoubleClick="RecordsGrid_PreviewMouseDoubleClick" PreviewKeyDown="RecordsGrid_PreviewKeyDown" MinWidth="0">
+                    <DataGrid x:Name="RecentGrid" ItemsSource="{Binding Checkins}" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" SelectionUnit="FullRow" PreviewMouseDoubleClick="RecordsGrid_PreviewMouseDoubleClick" PreviewKeyDown="RecordsGrid_PreviewKeyDown" HorizontalScrollBarVisibility="Auto" MinWidth="0">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="#" Binding="{Binding SequenceNo}" Width="38" HeaderStyle="{StaticResource CenteredDataGridHeader}" ElementStyle="{StaticResource CenteredDataGridText}"/>
-                            <DataGridTextColumn Header="时间" Binding="{Binding CheckinTime}" Width="65" HeaderStyle="{StaticResource CenteredDataGridHeader}" ElementStyle="{StaticResource CenteredDataGridText}"/>
-                            <DataGridTextColumn Header="呼号" Binding="{Binding Callsign}" Width="80"/>
-                            <DataGridTextColumn Header="QTH" Binding="{Binding Qth}" Width="1.8*" MinWidth="110"/>
-                            <DataGridTextColumn Header="设备" Binding="{Binding Device}" Width="1.5*" MinWidth="95"/>
-                            <DataGridTextColumn Header="天线" Binding="{Binding Antenna}" Width="1.1*" MinWidth="75"/>
-                            <DataGridTextColumn Header="功率" Binding="{Binding Power}" Width="54" HeaderStyle="{StaticResource RightAlignedDataGridHeader}" ElementStyle="{StaticResource RightAlignedDataGridText}"/>
-                            <DataGridTextColumn Header="待修正" Binding="{Binding UnmatchedCount}" Width="58" HeaderStyle="{StaticResource CenteredDataGridHeader}" ElementStyle="{StaticResource CenteredDataGridText}"/>
+                            <DataGridTextColumn Header="#" Binding="{Binding SequenceNo}" Width="Auto" MinWidth="38" HeaderStyle="{StaticResource CenteredDataGridHeader}" ElementStyle="{StaticResource CenteredDataGridText}"/>
+                            <DataGridTextColumn Header="时间" Binding="{Binding CheckinTime}" Width="Auto" MinWidth="65" HeaderStyle="{StaticResource CenteredDataGridHeader}" ElementStyle="{StaticResource CenteredDataGridText}"/>
+                            <DataGridTextColumn Header="呼号" Binding="{Binding Callsign}" Width="Auto" MinWidth="80"/>
+                            <DataGridTextColumn Header="QTH" Binding="{Binding Qth}" Width="1.8*" MinWidth="110" ElementStyle="{StaticResource EllipsizedDataGridText}"/>
+                            <DataGridTextColumn Header="设备" Binding="{Binding Device}" Width="1.5*" MinWidth="95" ElementStyle="{StaticResource EllipsizedDataGridText}"/>
+                            <DataGridTextColumn Header="天线" Binding="{Binding Antenna}" Width="1.1*" MinWidth="75" ElementStyle="{StaticResource EllipsizedDataGridText}"/>
+                            <DataGridTextColumn Header="功率" Binding="{Binding Power}" Width="Auto" MinWidth="64" HeaderStyle="{StaticResource RightAlignedDataGridHeader}" ElementStyle="{StaticResource RightAlignedDataGridText}"/>
+                            <DataGridTextColumn Header="待修正" Binding="{Binding UnmatchedCount}" Width="Auto" MinWidth="88" HeaderStyle="{StaticResource CenteredDataGridHeader}" ElementStyle="{StaticResource CenteredDataGridText}"/>
                         </DataGrid.Columns>
                     </DataGrid>
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="260" IsHitTestVisible="False">

@@ -688,6 +688,11 @@
                 <Setter Property="VerticalAlignment" Value="Center"/>
             </Style>
 
+            <!-- 长文本单元格（QTH/设备/天线）随字体缩放溢出时以省略号截断；全文经详情面板与双击编辑可达。 -->
+            <Style x:Key="EllipsizedDataGridText" TargetType="{x:Type TextBlock}">
+                <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            </Style>
+
             <Style TargetType="{x:Type ToolTip}">
                 <Setter Property="FontFamily" Value="{StaticResource BodyFontFamily}"/>
                 <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>

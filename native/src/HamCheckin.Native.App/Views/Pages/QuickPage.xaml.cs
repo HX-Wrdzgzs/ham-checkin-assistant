@@ -38,6 +38,7 @@ public partial class QuickPage : Grid, IDisposable
         {
             _viewModel.InputDraftChanged += ViewModel_InputDraftChanged;
             SyncInputBox(_viewModel.InputDraft, moveCaretToEnd: false);
+            EmptyGridScrollExtent.Wire(RecentGrid, _viewModel.Checkins);
         }
     }
 
@@ -219,6 +220,7 @@ public partial class QuickPage : Grid, IDisposable
             _subscribedViewModel.InputDraftChanged -= ViewModel_InputDraftChanged;
             _subscribedViewModel = null;
         }
+        EmptyGridScrollExtent.Unwire(RecentGrid);
         GC.SuppressFinalize(this);
     }
 }
