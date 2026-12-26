@@ -16,6 +16,10 @@ namespace HamCheckin.Native.App.Views.Pages;
 
 public partial class RecordsPage : Grid, IDisposable
 {
+    // 100% 基准：App.xaml 的 FontSizeInput=20 与宽态/compact 窗宽阈值 1_180。
+    private const double BaseInputFontSize = 20;
+    private const double CompactShellWidthThreshold = 1_180;
+
     private MainViewModel? _viewModel;
     private MainViewModel? _subscribedViewModel;
     private bool? _recordLayoutCompact;
@@ -61,7 +65,12 @@ public partial class RecordsPage : Grid, IDisposable
         }
 
         _shellWidth = shellWidth;
-        var compact = shellWidth < 1_180;
+        // compact 阈值随文本缩放等比放大：200% 下 3 个工具栏按钮实测需 ~525px、标题行需 ~330px，
+        // 若阈值仍固定 1_180，1180–~1630 窗宽的宽态会被同一 Auto 按钮列压扁标题并挤没记录区（#359）。
+        var fontScale = TryFindResource("FontSizeInput") is double fontSizeInput && fontSizeInput > 0
+            ? fontSizeInput / BaseInputFontSize
+            : 1.0;
+        var compact = shellWidth < CompactShellWidthThreshold * fontScale;
         if (_recordLayoutCompact != compact)
         {
             _recordLayoutCompact = compact;
@@ -77,14 +86,14 @@ public partial class RecordsPage : Grid, IDisposable
             : new GridLength(0);
         RecordDetailsBorder.Visibility = showDetails ? Visibility.Visible : Visibility.Collapsed;
         // compact 态展开详情时列表列被压窄，换行提示文本会把 Auto 行高撑成竖条（实机约 490px）；
-        // 仅此状态收起提示；同状态按钮列切星宽让 WrapPanel 换行防裁切（见下），
-        // 宽态与 compact 收起详情态工具栏保持横排单行。
+        // 仅此状态收起提示（宽态与 compact 收起详情态保持可见）。
         RecordHintText.Visibility = compact && showDetails ? Visibility.Collapsed : Visibility.Visible;
-        // 同状态下列宽不足以容纳固定宽按钮行，尾部「导出」会被详情面板盖住半裁（#354）；
-        // 切星宽让 WrapPanel 换行，保证尾部按钮完整可见可点（宽态仍 Auto 单行）。
-        RecordsToolbarButtonColumn.Width = compact && showDetails
-            ? new GridLength(1, GridUnitType.Star)
-            : new GridLength(1, GridUnitType.Auto);
+        // compact 态（含字号放大后按比例落入 compact 的宽窗）工具栏移到页头第二行独占全宽：
+        // 若仍挤在标题右侧，按钮 Auto 列会把标题列压到逐字换行、Row0 Auto 行高暴涨并把记录区
+        // 压成 0 高（#359）；100% 宽态保持在标题右侧 Auto 列横排单行。
+        Grid.SetRow(RecordsToolbarButtons, compact ? 1 : 0);
+        Grid.SetColumn(RecordsToolbarButtons, compact ? 0 : 1);
+        RecordsToolbarButtons.Margin = compact ? new Thickness(0, 8, 0, 0) : new Thickness(0);
         ToggleRecordDetailsButton.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
         ToggleRecordDetailsButton.Content = _showRecordDetails ? "收起详情" : "显示详情";
     }
@@ -93,6 +102,16 @@ public partial class RecordsPage : Grid, IDisposable
     {
         _showRecordDetails = !_showRecordDetails;
         UpdateDetailsLayout(_shellWidth);
+    }
+
+    // 运行时改系统文本缩放只改写字号资源、不会触发窗宽 SizeChanged；标题随 FontSizeInput 缩放改尺寸，
+    // 借此在字号变化后按新阈值重评布局（首次布局前 _shellWidth 尚未写入则跳过）。
+    private void RecordsTitleText_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (_shellWidth > 0)
+        {
+            UpdateDetailsLayout(_shellWidth);
+        }
     }
 
     private async void ViewModel_ExportRequested(SessionInfo snapshot)

@@ -37,15 +37,16 @@
             <Grid Grid.Column="0" MinWidth="0">
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                 <Grid Grid.Row="0" Margin="16,12">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition x:Name="RecordsToolbarButtonColumn" Width="Auto"/></Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <StackPanel VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="本场记录" Style="{StaticResource RecordsPageTitle}"/>
+                            <TextBlock x:Name="RecordsTitleText" Text="本场记录" Style="{StaticResource RecordsPageTitle}" SizeChanged="RecordsTitleText_SizeChanged"/>
                             <TextBlock Text="{Binding RecordCountText}" Style="{StaticResource RecordsMutedText}" VerticalAlignment="Bottom" Margin="10,0,0,2" AutomationProperties.AutomationId="records-total"/>
                         </StackPanel>
                         <TextBlock x:Name="RecordHintText" Text="选择一条记录查看原文与已确认字段；双击单元格可编辑该字段。" Style="{StaticResource RecordsMutedText}" Margin="0,3,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
-                    <!-- 按钮列宽由 UpdateDetailsLayout 按状态切换：宽态 Auto 横排单行，窄态星宽换行防裁切。 -->
+                    <!-- 按钮区行位由 UpdateDetailsLayout 按状态切换：宽态在标题右侧单行，compact 态移到第二行独占全宽防挤扁标题列。 -->
                     <WrapPanel x:Name="RecordsToolbarButtons" Grid.Column="1">
                         <Button Style="{StaticResource BaseButton}" Content="跳到最早" Command="{Binding LocateOldestRecordCommand}" Margin="0,0,8,0" AutomationProperties.Name="定位到本场最早记录"/>
                         <Button Style="{StaticResource BaseButton}" Content="加载更多" Command="{Binding LoadMoreRecordsCommand}" Margin="0,0,8,0" AutomationProperties.Name="加载更早的本场记录"/>
