@@ -77,8 +77,14 @@ public partial class RecordsPage : Grid, IDisposable
             : new GridLength(0);
         RecordDetailsBorder.Visibility = showDetails ? Visibility.Visible : Visibility.Collapsed;
         // compact 态展开详情时列表列被压窄，换行提示文本会把 Auto 行高撑成竖条（实机约 490px）；
-        // 仅此状态收起提示，工具栏保持横排单行。
+        // 仅此状态收起提示；同状态按钮列切星宽让 WrapPanel 换行防裁切（见下），
+        // 宽态与 compact 收起详情态工具栏保持横排单行。
         RecordHintText.Visibility = compact && showDetails ? Visibility.Collapsed : Visibility.Visible;
+        // 同状态下列宽不足以容纳固定宽按钮行，尾部「导出」会被详情面板盖住半裁（#354）；
+        // 切星宽让 WrapPanel 换行，保证尾部按钮完整可见可点（宽态仍 Auto 单行）。
+        RecordsToolbarButtonColumn.Width = compact && showDetails
+            ? new GridLength(1, GridUnitType.Star)
+            : new GridLength(1, GridUnitType.Auto);
         ToggleRecordDetailsButton.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
         ToggleRecordDetailsButton.Content = _showRecordDetails ? "收起详情" : "显示详情";
     }
@@ -330,7 +336,7 @@ internal static class CheckinGridEditing
         _ => null
     };
 
-    private static T? FindParent<T>(DependencyObject? value) where T : DependencyObject
+    internal static T? FindParent<T>(DependencyObject? value) where T : DependencyObject
     {
         while (value is not null)
         {

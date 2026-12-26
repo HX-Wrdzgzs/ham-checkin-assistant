@@ -20,6 +20,11 @@
             <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
+        <!-- #353：ItemTemplate 替换 DisplayMemberPath（全局 ComboBox 模板不读取 DMP），
+             详见 TrainingPage 的 F6 注释。 -->
+        <DataTemplate x:Key="NativeBackupOptionTemplate">
+            <TextBlock Text="{Binding DisplayName}"/>
+        </DataTemplate>
     </Grid.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel>
@@ -167,7 +172,7 @@
                                AutomationProperties.AutomationId="native-backup-restore-root"/>
                     <ComboBox ItemsSource="{Binding NativeBackupPackages}"
                               SelectedItem="{Binding SelectedNativeBackup, Mode=TwoWay}"
-                              DisplayMemberPath="DisplayName"
+                              ItemTemplate="{StaticResource NativeBackupOptionTemplate}"
                               Margin="0,10,0,0"
                               AutomationProperties.Name="选择 Native 备份包"
                               AutomationProperties.AutomationId="native-backup-package-selector"/>

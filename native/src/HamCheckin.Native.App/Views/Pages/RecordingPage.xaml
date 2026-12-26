@@ -12,6 +12,11 @@
             <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
             <Setter Property="Margin" Value="0,0,0,6"/>
         </Style>
+        <!-- #353：DisplayMemberPath 不流入选择框模板（全局 ComboBox 模板），对象项回退裸
+             ToString；ItemTemplate 同时覆盖选择框与下拉项，详见 TrainingPage 的 F6 注释。 -->
+        <DataTemplate x:Key="MicrophoneOptionTemplate">
+            <TextBlock Text="{Binding DisplayName}"/>
+        </DataTemplate>
     </Grid.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel MinWidth="0">
@@ -27,7 +32,7 @@
                     </Border>
                     <CheckBox x:Name="IncludeMicrophoneCheckBox" Content="同时录制麦克风（默认关闭）" IsChecked="False" Margin="0,14,0,4" Checked="IncludeMicrophoneChanged" Unchecked="IncludeMicrophoneChanged" AutomationProperties.AutomationId="recording-microphone-enabled"/>
                     <TextBlock Text="麦克风设备" Style="{StaticResource RecordingFieldLabel}" Margin="0,8,0,6"/>
-                    <ComboBox x:Name="MicrophoneComboBox" DisplayMemberPath="DisplayName" AutomationProperties.Name="麦克风输入设备" AutomationProperties.AutomationId="recording-microphone"/>
+                    <ComboBox x:Name="MicrophoneComboBox" ItemTemplate="{StaticResource MicrophoneOptionTemplate}" AutomationProperties.Name="麦克风输入设备" AutomationProperties.AutomationId="recording-microphone"/>
                     <WrapPanel Margin="0,10,0,0">
                         <Button Style="{StaticResource BaseButton}" Content="刷新麦克风" Click="RefreshRecordingDevices_Click" Margin="0,0,6,0"/>
                         <Button x:Name="TestMicrophoneButton" Style="{StaticResource BaseButton}" Content="测试麦克风" Click="TestMicrophone_Click" AutomationProperties.AutomationId="test-microphone"/>

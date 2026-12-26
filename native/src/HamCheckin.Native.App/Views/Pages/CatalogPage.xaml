@@ -23,6 +23,14 @@
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
+        <Style x:Key="CatalogDetailsLabel" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeSmall}"/>
+            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+        </Style>
+        <Style x:Key="CatalogDetailsValue" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeBody}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
         <Style x:Key="CatalogTreeView" TargetType="{x:Type TreeView}">
             <Setter Property="Background" Value="{DynamicResource FieldBackgroundBrush}"/>
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
@@ -54,6 +62,7 @@
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
                 <StackPanel MinWidth="0">
@@ -104,6 +113,7 @@
                 <Grid Grid.Row="4" MinHeight="0">
                     <DataGrid x:Name="CatalogResultsGrid" ItemsSource="{Binding CatalogResults}" AutoGenerateColumns="False" MinWidth="0"
                               HorizontalScrollBarVisibility="Auto"
+                              PreviewMouseDoubleClick="CatalogResultsGrid_PreviewMouseDoubleClick"
                               AutomationProperties.AutomationId="catalog-results" AutomationProperties.Name="本地型号搜索结果">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="标准名称" Binding="{Binding StandardName}" Width="1.45*" MinWidth="112" ElementStyle="{StaticResource EllipsizedDataGridText}"/>
@@ -129,6 +139,41 @@
                         <TextBlock Text="没有匹配的本地型号；输入关键词后搜索本地资料库。" Style="{StaticResource CatalogHint}" MaxWidth="280" TextAlignment="Center"/>
                     </Border>
                 </Grid>
+
+                <!-- #348：列表单元格省略长文本，双击打开全文详情（与 Records 详情同构：全文换行不省略）。 -->
+                <Border x:Name="CatalogDetailsBorder" Grid.Row="5" Margin="0,10,0,0" Padding="{StaticResource StateBannerPadding}"
+                        Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                        BorderThickness="1" CornerRadius="{StaticResource ControlCornerRadius}" Visibility="Collapsed"
+                        MinWidth="0" AutomationProperties.AutomationId="catalog-details">
+                    <StackPanel MinWidth="0">
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <TextBlock Text="型号详情（全文）" Style="{StaticResource CatalogSectionTitle}"/>
+                            <Button Grid.Column="1" Style="{StaticResource BaseButton}" Content="收起" Click="CatalogDetailsClose_Click" AutomationProperties.Name="收起型号详情"/>
+                        </Grid>
+                        <ScrollViewer MaxHeight="168" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,8,0,0">
+                            <Grid MinWidth="0">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="82"/><ColumnDefinition Width="*" MinWidth="0"/></Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="标准名称" Style="{StaticResource CatalogDetailsLabel}" Margin="0,0,8,6"/>
+                                <TextBlock Grid.Column="1" Text="{Binding StandardName, TargetNullValue=—}" Style="{StaticResource CatalogDetailsValue}" Margin="0,0,0,6"/>
+                                <TextBlock Grid.Row="1" Text="官方型号" Style="{StaticResource CatalogDetailsLabel}" Margin="0,0,8,6"/>
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Model, TargetNullValue=—}" Style="{StaticResource CatalogDetailsValue}" Margin="0,0,0,6"/>
+                                <TextBlock Grid.Row="2" Text="类别" Style="{StaticResource CatalogDetailsLabel}" Margin="0,0,8,6"/>
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding DeviceClass, TargetNullValue=—}" Style="{StaticResource CatalogDetailsValue}" Margin="0,0,0,6"/>
+                                <TextBlock Grid.Row="3" Text="申请单位" Style="{StaticResource CatalogDetailsLabel}" Margin="0,0,8,6"/>
+                                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Applicant, TargetNullValue=—}" Style="{StaticResource CatalogDetailsValue}" Margin="0,0,0,6"/>
+                                <TextBlock Grid.Row="4" Text="品牌" Style="{StaticResource CatalogDetailsLabel}" Margin="0,0,8,6"/>
+                                <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding Brand, TargetNullValue=—}" Style="{StaticResource CatalogDetailsValue}" Margin="0,0,0,6"/>
+                                <TextBlock Grid.Row="5" Text="来源" Style="{StaticResource CatalogDetailsLabel}" Margin="0,0,8,0"/>
+                                <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding Source, TargetNullValue=—}" Style="{StaticResource CatalogDetailsValue}"/>
+                            </Grid>
+                        </ScrollViewer>
+                    </StackPanel>
+                </Border>
             </Grid>
         </Border>
 

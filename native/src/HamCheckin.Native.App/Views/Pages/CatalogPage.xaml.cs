@@ -1,6 +1,8 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using HamCheckin.Native.App.ViewModels;
+using HamCheckin.Native.Core;
 
 namespace HamCheckin.Native.App.Views.Pages;
 
@@ -38,5 +40,28 @@ public partial class CatalogPage : Grid
             await _viewModel.RefreshQthPackagesAsync(
                 "已检查本地地点包；远程省市包源需配置后才会联网更新");
         }
+    }
+
+    private void CatalogResultsGrid_PreviewMouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not DataGrid grid)
+        {
+            return;
+        }
+
+        var cell = CheckinGridEditing.FindParent<DataGridCell>(e.OriginalSource as DependencyObject);
+        if ((cell?.DataContext ?? grid.SelectedItem) is not DeviceCandidate candidate)
+        {
+            return;
+        }
+
+        CatalogDetailsBorder.DataContext = candidate;
+        CatalogDetailsBorder.Visibility = Visibility.Visible;
+        e.Handled = true;
+    }
+
+    private void CatalogDetailsClose_Click(object sender, RoutedEventArgs e)
+    {
+        CatalogDetailsBorder.Visibility = Visibility.Collapsed;
     }
 }

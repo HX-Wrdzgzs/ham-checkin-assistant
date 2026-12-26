@@ -1143,6 +1143,11 @@ public sealed class TrainingViewModel : ObservableObject
 
         SelectedSessionOption = SessionOptions.FirstOrDefault(option => option.SessionId == previous)
             ?? SessionOptions[0];
+
+        // #355：Clear() 已抹除 ComboBox 选择；重建的新选项若与旧值 record-equal，
+        // SetProperty 等值判定会吞掉通知，选择框保持空白。无条件再通知一次，
+        // 让 TwoWay 绑定重读当前实例（若已通知过则为无害的重复读取）。
+        OnPropertyChanged(nameof(SelectedSessionOption));
     }
 
     private void UpdateContributionStatus()

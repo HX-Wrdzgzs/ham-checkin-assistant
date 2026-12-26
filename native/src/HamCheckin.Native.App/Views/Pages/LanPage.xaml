@@ -17,6 +17,11 @@
             <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
+        <!-- #353：ItemTemplate 替换 DisplayMemberPath（全局 ComboBox 模板不读取 DMP），
+             详见 TrainingPage 的 F6 注释。 -->
+        <DataTemplate x:Key="LanAddressOptionTemplate">
+            <TextBlock Text="{Binding Display}"/>
+        </DataTemplate>
     </Grid.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel MinWidth="0">
@@ -34,7 +39,7 @@
                     <TextBlock Text="默认不启动，也不会随应用自动启动。" Style="{StaticResource LanHint}" Margin="0,4,0,0"/>
                     <Grid Margin="0,10,0,0">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" MinWidth="0"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <ComboBox ItemsSource="{Binding LanPanel.AddressOptions}" SelectedItem="{Binding LanPanel.SelectedAddress, Mode=TwoWay}" DisplayMemberPath="Display" IsEnabled="{Binding LanPanel.CanStart}" AutomationProperties.Name="监听地址" AutomationProperties.AutomationId="lan-address"/>
+                        <ComboBox ItemsSource="{Binding LanPanel.AddressOptions}" SelectedItem="{Binding LanPanel.SelectedAddress, Mode=TwoWay}" ItemTemplate="{StaticResource LanAddressOptionTemplate}" IsEnabled="{Binding LanPanel.CanStart}" AutomationProperties.Name="监听地址" AutomationProperties.AutomationId="lan-address"/>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="8,0,0,0">
                             <Button Click="LanServiceToggle_Click" AutomationProperties.AutomationId="lan-service-toggle">
                                 <Button.Style>

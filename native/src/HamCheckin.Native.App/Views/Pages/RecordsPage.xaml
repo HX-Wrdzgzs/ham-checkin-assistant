@@ -37,7 +37,7 @@
             <Grid Grid.Column="0" MinWidth="0">
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                 <Grid Grid.Row="0" Margin="16,12">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition x:Name="RecordsToolbarButtonColumn" Width="Auto"/></Grid.ColumnDefinitions>
                     <StackPanel VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="本场记录" Style="{StaticResource RecordsPageTitle}"/>
@@ -45,10 +45,13 @@
                         </StackPanel>
                         <TextBlock x:Name="RecordHintText" Text="选择一条记录查看原文与已确认字段；双击单元格可编辑该字段。" Style="{StaticResource RecordsMutedText}" Margin="0,3,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
-                    <Button Grid.Column="1" Style="{StaticResource BaseButton}" Content="跳到最早" Command="{Binding LocateOldestRecordCommand}" Margin="0,0,8,0" AutomationProperties.Name="定位到本场最早记录"/>
-                    <Button Grid.Column="2" Style="{StaticResource BaseButton}" Content="加载更多" Command="{Binding LoadMoreRecordsCommand}" Margin="0,0,8,0" AutomationProperties.Name="加载更早的本场记录"/>
-                    <Button x:Name="ToggleRecordDetailsButton" Grid.Column="3" Style="{StaticResource BaseButton}" Content="收起详情" Margin="0,0,8,0" Click="ToggleRecordDetails_Click" AutomationProperties.Name="显示或收起记录详情"/>
-                    <Button Grid.Column="4" Style="{StaticResource PrimaryButton}" Content="导出 Excel  Ctrl+E" Command="{Binding ExportCommand}" AutomationProperties.Name="导出本场记录到 Excel"/>
+                    <!-- 按钮列宽由 UpdateDetailsLayout 按状态切换：宽态 Auto 横排单行，窄态星宽换行防裁切。 -->
+                    <WrapPanel x:Name="RecordsToolbarButtons" Grid.Column="1">
+                        <Button Style="{StaticResource BaseButton}" Content="跳到最早" Command="{Binding LocateOldestRecordCommand}" Margin="0,0,8,0" AutomationProperties.Name="定位到本场最早记录"/>
+                        <Button Style="{StaticResource BaseButton}" Content="加载更多" Command="{Binding LoadMoreRecordsCommand}" Margin="0,0,8,0" AutomationProperties.Name="加载更早的本场记录"/>
+                        <Button x:Name="ToggleRecordDetailsButton" Style="{StaticResource BaseButton}" Content="收起详情" Margin="0,0,8,0" Click="ToggleRecordDetails_Click" AutomationProperties.Name="显示或收起记录详情"/>
+                        <Button Style="{StaticResource PrimaryButton}" Content="导出 Excel  Ctrl+E" Command="{Binding ExportCommand}" AutomationProperties.Name="导出本场记录到 Excel"/>
+                    </WrapPanel>
                 </Grid>
                 <!-- 行高/表头/滚动条使用 App.xaml 隐式样式，页面不覆盖密度与选中态。 -->
                 <DataGrid x:Name="RecordsGrid" Grid.Row="1" ItemsSource="{Binding RecordEntries}" EnableRowVirtualization="True" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" SelectionUnit="FullRow" PreviewMouseDoubleClick="RecordsGrid_PreviewMouseDoubleClick" PreviewKeyDown="RecordsGrid_PreviewKeyDown" SelectionChanged="RecordsGrid_SelectionChanged" HorizontalScrollBarVisibility="Auto" MinWidth="0" AutomationProperties.Name="本场记录列表">
