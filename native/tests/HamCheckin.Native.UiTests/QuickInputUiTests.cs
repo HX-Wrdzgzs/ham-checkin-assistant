@@ -1001,6 +1001,22 @@ public sealed class QuickInputUiTests
     }
 
     [Fact]
+    public void NativeUpdateInstallerBuildArgumentsKeepsQuotedScriptAndPaths()
+    {
+        var arguments = NativeUpdateInstaller.BuildArguments(
+            @"C:\tmp dir\a b.cmd",
+            @"C:\tmp dir\update.exe",
+            @"C:\Users\测试 用户\Programs\HAM点名助手\HAM点名助手.exe",
+            4242);
+
+        var expected = """"
+            /d /s /c ""C:\tmp dir\a b.cmd" "C:\tmp dir\update.exe" "C:\Users\测试 用户\Programs\HAM点名助手\HAM点名助手.exe" 4242"
+            """";
+
+        Assert.Equal(expected, arguments);
+    }
+
+    [Fact]
     public async Task EachRealInitializationStartsAnIsolatedBackgroundUpdateCheck()
     {
         var root = Path.Combine(Path.GetTempPath(), "HAMCheckin.Native.UiTests", Guid.NewGuid().ToString("N"));

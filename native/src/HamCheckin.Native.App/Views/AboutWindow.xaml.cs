@@ -237,7 +237,7 @@ internal static class NativeUpdateInstaller
         :wait_for_app
         tasklist /FI "PID eq %PID%" 2>nul | findstr /R /C:" %PID% " >nul
         if not errorlevel 1 (
-          timeout /t 1 /nobreak >nul
+          ping -n 2 127.0.0.1 >nul
           goto wait_for_app
         )
         copy /Y "%SRC%" "%DST%.new" >nul
@@ -248,6 +248,11 @@ internal static class NativeUpdateInstaller
         del /Q "%SRC%" >nul 2>&1
         del /Q "%~f0" >nul 2>&1
         """;
+
+    // cmd /c 在命令串含 2 个以上引号且无 /s 时会剥掉首个与末个引号，导致脚本路径与参数拼坏；
+    // /s 配合整体外层引号可保留内层每个带引号参数（实测无 /s 时 exit=1）。
+    internal static string BuildArguments(string scriptPath, string downloadedPath, string targetPath, int processId)
+        => $"/d /s /c \"\"{scriptPath}\" \"{downloadedPath}\" \"{targetPath}\" {processId}\"";
 
     public static string Schedule(string downloadedPath)
     {
@@ -270,7 +275,7 @@ internal static class NativeUpdateInstaller
             Process.Start(new ProcessStartInfo
             {
                 FileName = Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe",
-                Arguments = $"/d /c \"{scriptPath}\" \"{downloadedPath}\" \"{target}\" {Environment.ProcessId}",
+                Arguments = BuildArguments(scriptPath, downloadedPath, target, Environment.ProcessId),
                 CreateNoWindow = true,
                 UseShellExecute = false,
                 WindowStyle = ProcessWindowStyle.Hidden
