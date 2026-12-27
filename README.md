@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <strong>v1.0.23</strong> · C# / .NET 10 / WPF / SQLite
+  <strong>v1.0.24</strong> · C# / .NET 10 / WPF / SQLite
 </p>
 
 <p align="center">
@@ -27,9 +27,9 @@ HAM 点名助手是一款为业余无线电中继点名和主控现场设计的 
 
 ## 下载与安装
 
-当前版本：**v1.0.23**
+当前版本：**v1.0.24**
 
-- [下载新版（HAM.exe）](https://github.com/HX-Wrdzgzs/ham-checkin-assistant/releases/download/v1.0.23/HAM.exe)
+- [下载新版（HAM.exe）](https://github.com/HX-Wrdzgzs/ham-checkin-assistant/releases/download/v1.0.24/HAM.exe)
 - [下载安装版（HAM-Setup.exe，v1.0.22）](https://github.com/HX-Wrdzgzs/ham-checkin-assistant/releases/download/v1.0.22/HAM-Setup.exe)
 - [查看全部版本](https://github.com/HX-Wrdzgzs/ham-checkin-assistant/releases)
 
@@ -70,15 +70,13 @@ BA4AAA NJXW PD780 4.2M 5W
 
 ## 应用更新
 
-### v1.0.23
+### v1.0.24
 
-- 新增训练数据收集与管理页（默认关闭）：本地样本、JSONL 导出、可选众包贡献与自主模型接口预留。
-- 落地已批准的 UI 设计合同：三主题 + 高对比、语义资源令牌、字号跟随系统文本缩放、统一状态与短过渡动画。
-- 五轮实机验收修复：整行选择与详情联动、表格横滚、下拉显示名称、资料库省略文本全文面板、场次筛选空白、导出按钮裁切、200% 窄窗记录页布局崩溃。
-- 测试基础设施：测试串行隔离与 WPF 共享 fixture 自设 `HAM_CHECKIN_NATIVE_UI_TEST=1`。
-- 许可切换为 MITNC-1.0，保留启动署名与致谢。
+- 修复应用内「检查更新 → 下载并更新」后程序退出但不替换不重启：更新脚本启动命令改为 `cmd /d /s /c ""…""`（此前引号被 cmd 剥离，脚本从未执行）；等待循环 `timeout` 改 `ping`。
+- 备用更新清单 `updates/latest.json` 现在写入发行说明（`release_notes`），GitHub API 超时/限流回退时也能显示更新说明。
+- 提示：v1.0.22 / v1.0.23 的更新器仍带此缺陷，请手动下载本版 `HAM.exe` 覆盖安装目录或直接运行；从 v1.0.24 起应用内自动更新可用。
 
-[完整更新日志](CHANGELOG.md) · [本版发布公告](release-notes/v1.0.23.md)
+[完整更新日志](CHANGELOG.md) · [本版发布公告](release-notes/v1.0.24.md)
 
 ## 训练数据与模型接口（1.0.23 新增，默认全部关闭）
 
