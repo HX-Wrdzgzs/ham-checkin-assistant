@@ -54,7 +54,7 @@ XAML 不得出现数字字号、数字圆角或字面量字体族：字号与文
 - 先选最窄且能证明变更的测试；静态检查、构建、单元测试、UI实测和正式发布证据不可互相替代。
 - 对文档以相对链接、任务ID、状态和差异范围验证；产品改动按相关Native xUnit/UI测试及独立数据对账验收。
 - PASS、FAIL、BLOCKED、SKIP、NOT_RUN分开记录；绑定提交/dirty状态、SDK、平台和被测产物。截图/旧报告/历史Python测试不能证明当前Native UI通过。
-- 普通 PR 与 main push 已配置独立 Windows/.NET 10 Native job，历史 Python matrix 保留；本机静态配置、Release build/Core tests 与合成故障注入已有本地证据，但远端 GitHub Actions 未运行，不得称远端 CI 已通过。
+- 普通 PR 与 main push 已配置独立 Windows/.NET 10 Native job（Core 与 `Category!=Hardware` UI 测试），历史 Python matrix 保留；远端 CI 已有通过证据：main `e07d616` 的 run 52111471072 三个 job 均 success（2026-12-27，Native (.NET 10)、test 3.11、test 3.12）。本机静态配置、Release build/Core tests 与合成故障注入另有本地证据。小屏/受限桌面 CI runner 会把窗口宽度钳制到 <1100 且 `SystemParameters.ClientAreaAnimation=false`，对应 UI 测试已按实际宽度判定与发现期静态跳过；真实桌面矩阵（高 DPI/多屏/Win10/读屏/IME/高对比）仍不得据此称为已验收。
 
 ## 11 构建与运行
 
