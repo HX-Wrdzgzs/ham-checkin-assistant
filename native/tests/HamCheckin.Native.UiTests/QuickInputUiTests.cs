@@ -1463,29 +1463,47 @@ public sealed class QuickInputUiTests
                 coveringWindow.UpdateLayout();
 
                 var recordingTarget = ScreenCapture.CreateTarget(target);
-                var frame = ScreenCapture.CaptureFrame(recordingTarget);
                 var width = recordingTarget.Width;
                 var height = recordingTarget.Height;
                 var greenPixels = 0;
                 var redPixels = 0;
-                foreach (var y in new[] { height / 4, height / 2, (height * 3) / 4 })
+                void Sample(byte[] frame)
                 {
-                    foreach (var x in new[] { width / 4, width / 2, (width * 3) / 4 })
+                    greenPixels = 0;
+                    redPixels = 0;
+                    foreach (var y in new[] { height / 4, height / 2, (height * 3) / 4 })
                     {
-                        var offset = ((y * width) + x) * 4;
-                        var blue = frame[offset];
-                        var green = frame[offset + 1];
-                        var red = frame[offset + 2];
-                        if (Math.Abs(red - 26) <= 3 && Math.Abs(green - 180) <= 3 && Math.Abs(blue - 112) <= 3)
+                        foreach (var x in new[] { width / 4, width / 2, (width * 3) / 4 })
                         {
-                            greenPixels++;
-                        }
+                            var offset = ((y * width) + x) * 4;
+                            var blue = frame[offset];
+                            var green = frame[offset + 1];
+                            var red = frame[offset + 2];
+                            if (Math.Abs(red - 26) <= 3 && Math.Abs(green - 180) <= 3 && Math.Abs(blue - 112) <= 3)
+                            {
+                                greenPixels++;
+                            }
 
-                        if (Math.Abs(red - 220) <= 3 && Math.Abs(green - 38) <= 3 && Math.Abs(blue - 38) <= 3)
-                        {
-                            redPixels++;
+                            if (Math.Abs(red - 220) <= 3 && Math.Abs(green - 38) <= 3 && Math.Abs(blue - 38) <= 3)
+                            {
+                                redPixels++;
+                            }
                         }
                     }
+                }
+
+                // PrintWindow(PW_RENDERFULLCONTENT) 依赖 WPF 首帧已完成呈现；Show/UpdateLayout
+                // 后立即抓帧在负载高的 CI runner 上偶发抓到尚未合成的空帧（整帧既无绿色也无
+                // 红色，run 52112477570 实测）。像 WaitForVideoFrame 一样在 5 秒内轮询到目标
+                // 窗口的绿色内容出现，再断言覆盖窗口的红色从未混入。
+                Sample(ScreenCapture.CaptureFrame(recordingTarget));
+                if (greenPixels < 7)
+                {
+                    PumpDispatcherUntil(() =>
+                    {
+                        Sample(ScreenCapture.CaptureFrame(recordingTarget));
+                        return greenPixels >= 7 || redPixels > 0;
+                    }, TimeSpan.FromSeconds(5));
                 }
 
                 Assert.True(greenPixels >= 7,
