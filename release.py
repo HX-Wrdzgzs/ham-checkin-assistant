@@ -59,8 +59,21 @@ def _atomic_write_text(path: Path, text: str) -> None:
         tmp.unlink(missing_ok=True)
 
 
-def _changelog_notes(version: str, changelog_path: Path = ROOT / "CHANGELOG.md") -> str:
-    """提取指定版本的变更正文，供 API 限流时的备用清单展示。"""
+def _changelog_notes(
+    version: str,
+    changelog_path: Path = ROOT / "CHANGELOG.md",
+    notes_dir: Path = ROOT / "release-notes",
+) -> str:
+    """提取指定版本的更新说明，供 API 限流时的备用清单展示。
+
+    优先读取发布公告 ``release-notes/v<version>.md``（与 GitHub Release 正文同源），
+    文件缺失或为空时回退到 ``CHANGELOG.md`` 的版本小节。
+    """
+    notes_path = notes_dir / f"v{version}.md"
+    if notes_path.is_file():
+        notes = notes_path.read_text(encoding="utf-8").strip()
+        if notes:
+            return notes
     if not changelog_path.is_file():
         return ""
     text = changelog_path.read_text(encoding="utf-8")
