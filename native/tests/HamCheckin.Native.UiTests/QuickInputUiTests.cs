@@ -9,6 +9,7 @@ using System.Windows.Threading;
 using System.IO;
 using System.IO.Compression;
 using System.Reflection;
+using System.Runtime.ExceptionServices;
 using System.Text;
 using NativeApplication = HamCheckin.Native.App.App;
 using HamCheckin.Native.App.Infrastructure;
@@ -154,11 +155,9 @@ public sealed class QuickInputUiTests
         });
     }
 
-    [Fact]
+    [ClientAreaAnimationFact]
     public void PageEntranceAnimatesThenSettlesAtRestWhenMotionIsEnabled()
     {
-        RequireClientAreaAnimation();
-
         _fixture.Run(() =>
         {
             var viewModel = MainViewModel.CreatePreview();
@@ -178,6 +177,7 @@ public sealed class QuickInputUiTests
                 window.UpdateLayout();
                 PumpDispatcherUntil(() => view.IsLoaded, TimeSpan.FromSeconds(5));
                 Assert.True(view.IsLoaded, "MainView 未在 5 秒内完成加载，无法验证页面过渡。");
+                WarmUpPageTransitions(view, "Catalog", "Records", "Quick");
 
                 view.ShowPage("Records");
                 var recordsPage = (FrameworkElement)view.FindName("RecordsPage")!;
@@ -207,11 +207,9 @@ public sealed class QuickInputUiTests
         });
     }
 
-    [Fact]
+    [ClientAreaAnimationFact]
     public void RapidPageSwitchesCancelAndSettleAtRestWhenMotionIsEnabled()
     {
-        RequireClientAreaAnimation();
-
         _fixture.Run(() =>
         {
             var viewModel = MainViewModel.CreatePreview();
@@ -231,6 +229,7 @@ public sealed class QuickInputUiTests
                 window.UpdateLayout();
                 PumpDispatcherUntil(() => view.IsLoaded, TimeSpan.FromSeconds(5));
                 Assert.True(view.IsLoaded, "MainView 未在 5 秒内完成加载，无法验证页面过渡。");
+                WarmUpPageTransitions(view, "Catalog", "Records", "Quick");
 
                 var recordsPage = (FrameworkElement)view.FindName("RecordsPage")!;
                 var catalogPage = (FrameworkElement)view.FindName("CatalogPage")!;
@@ -1264,7 +1263,10 @@ public sealed class QuickInputUiTests
 
                 var actions = (FrameworkElement)view.FindName("HeaderActionsPanel")!;
                 Assert.True(actions.ActualWidth > 0, $"{width}x{height} 顶部场次按钮没有布局宽度。");
-                if (width < 1_100)
+                // 窄布局判定以 MainView 实际获得的宽度为准：小屏幕/受限桌面会把
+                // 请求的窗口宽度钳制到屏幕内，请求值 1440/1280 实际只拿到 ~1024。
+                var actualWidth = view.ActualWidth;
+                if (actualWidth < 1_100)
                 {
                     Assert.Equal(1, Grid.GetRow(actions));
                     Assert.Equal(2, Grid.GetColumnSpan(actions));
@@ -1703,14 +1705,15 @@ public sealed class QuickInputUiTests
         }
     }
 
-    private void RequireClientAreaAnimation()
+    private static void WarmUpPageTransitions(MainView view, params string[] pageNames)
     {
-        var enabled = false;
-        _fixture.Run(() => enabled = WindowMotion.IsMotionEnabled(true));
-        if (!enabled)
+        // 第一次切到某页要完成整页布局与渲染，实测开销可超过 180ms 的过渡时长，
+        // 会把动画时钟直接跳完导致采样不到中间值；先逐页走一遍并等调度器空闲，
+        // 之后测得的过渡才是动画本身。
+        foreach (var pageName in pageNames)
         {
-            throw Xunit.Sdk.SkipException.ForSkip(
-                "当前 Windows 会话关闭了客户端区域动画（SystemParameters.ClientAreaAnimation=false），跳过启用态过渡断言。");
+            view.ShowPage(pageName);
+            Dispatcher.CurrentDispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
         }
     }
 
@@ -2693,6 +2696,20 @@ public sealed class HardwareFactAttribute : Xunit.FactAttribute
     }
 }
 
+[AttributeUsage(AttributeTargets.Method, AllowMultiple = false)]
+public sealed class ClientAreaAnimationFactAttribute : Xunit.FactAttribute
+{
+    public ClientAreaAnimationFactAttribute()
+    {
+        // xUnit 2.x 的 runner 不支持运行期动态跳过（SkipException 会被记为失败），
+        // 因此在发现阶段就按系统「显示动画」设置决定是否静态跳过。
+        if (!SystemParameters.ClientAreaAnimation)
+        {
+            Skip = "当前 Windows 会话关闭了客户端区域动画（SystemParameters.ClientAreaAnimation=false），跳过启用态过渡断言。";
+        }
+    }
+}
+
 public sealed class WpfDispatcherFixture : IDisposable
 {
     private static readonly TimeSpan ReadyTimeout = TimeSpan.FromSeconds(10);
@@ -2773,8 +2790,23 @@ public sealed class WpfDispatcherFixture : IDisposable
         {
             throw new InvalidOperationException("WPF Dispatcher 未启动。");
         }
-        var operation = _dispatcher.BeginInvoke(DispatcherPriority.Normal, action);
+        ExceptionDispatchInfo? failure = null;
+        var operation = _dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(() =>
+        {
+            try
+            {
+                action();
+            }
+            catch (Exception exception)
+            {
+                // 在 UI 线程上抛出的断言异常不会回到测试线程，而是让 Dispatcher
+                // 泵未处理异常直接中止 testhost；先捕获，等操作完成后再在测试
+                // 线程以原始调用栈重抛，xUnit 才能正常记录失败。
+                failure = ExceptionDispatchInfo.Capture(exception);
+            }
+        }));
         WaitForOperation(operation, InvokeTimeout, "invoke");
+        failure?.Throw();
     }
 
     public void Dispose()
