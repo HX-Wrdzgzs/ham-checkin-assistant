@@ -2691,6 +2691,12 @@ public sealed class WpfDispatcherFixture : IDisposable
     private Exception? _startupFailure;
     private int _startupAbandoned;
 
+    static WpfDispatcherFixture()
+    {
+        // README 要求 UI 测试带 HAM_CHECKIN_NATIVE_UI_TEST=1 跳过 App 真实启动路径；缺失时 fixture 内的 NativeApplication 会弹真实主窗/单实例互斥窗并致 Dispose 超时。
+        Environment.SetEnvironmentVariable("HAM_CHECKIN_NATIVE_UI_TEST", "1");
+    }
+
     public WpfDispatcherFixture()
     {
         _thread = new Thread(() =>
