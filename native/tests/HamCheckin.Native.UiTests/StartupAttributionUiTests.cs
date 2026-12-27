@@ -105,7 +105,10 @@ public sealed class StartupAttributionUiTests
         _fixture.Run(() =>
         {
             var viewModel = MainViewModel.CreatePreview();
-            var view = new MainView { DataContext = viewModel };
+            // 宽布局（ActualWidth >= 1080）按 MainView 实际得到的布局宽度判定：
+            // 小屏幕（如 CI runner ~1024）会把 Window 宽度钳制到屏幕内而进入窄布局，
+            // 因此显式把视图固定为 1440x900，保证宽布局路径在任何显示器上都可验证。
+            var view = new MainView { DataContext = viewModel, Width = 1440, Height = 900 };
             var window = new Window
             {
                 Width = 1440,
@@ -119,6 +122,7 @@ public sealed class StartupAttributionUiTests
                 window.Show();
                 window.UpdateLayout();
                 view.UpdateLayout();
+                Assert.True(view.ActualWidth >= 1_080, $"MainView 宽布局实际宽度不足：{view.ActualWidth}");
 
                 var sidebar = Assert.IsType<TextBlock>(view.FindName("SidebarAttributionText"));
                 // 宽布局（ActualWidth >= 1080）下侧栏署名常驻可见。
