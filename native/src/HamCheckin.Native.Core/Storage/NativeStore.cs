@@ -24,17 +24,23 @@ public sealed class NativeStore : IAsyncDisposable
 
     // training_settings 默认行（契约 §1）：ON CONFLICT DO NOTHING，所以清空训练数据
     // 不会把同意状态重置成「未同意」，也不会覆盖用户已经改过的值。
+    // 该表同时保存 usage.* 匿名统计键（analytics.enabled / install_id / last_ping_day）：
+    // 清空训练样本不删除这些设置，匿名统计开关与安装 ID 在清空后保持不变。
     private static readonly (string Key, string Value)[] TrainingSettingDefaults =
     [
         ("training.capture.enabled", "false"),
         ("training.contribution.enabled", "false"),
         ("training.contribution.endpoint", ""),
+        ("training.contribution.endpoint_touched", ""),
         ("training.contribution.token", ""),
         ("training.contribution.contributor_callsign", ""),
         ("training.contribution.public_callsign", "false"),
         ("training.privacy.consent_version", ""),
         ("training.privacy.consented_at", ""),
-        ("training.contribution.stopped_at", "")
+        ("training.contribution.stopped_at", ""),
+        ("usage.analytics.enabled", "1"),
+        ("usage.install_id", ""),
+        ("usage.last_ping_day", "")
     ];
     private readonly string _databasePath;
     private readonly string _connectionString;

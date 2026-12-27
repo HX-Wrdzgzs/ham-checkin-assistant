@@ -1,0 +1,56 @@
+<Window x:Class="HamCheckin.Native.App.Views.PrivacyAgreementWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Icon="pack://application:,,,/Assets/logo-poster.jpg"
+        Title="用户隐私协议"
+        Width="680" Height="560" MinWidth="520" MinHeight="420"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppBackgroundBrush}"
+        TextElement.Foreground="{DynamicResource TextBrush}"
+        FontFamily="{StaticResource BodyFontFamily}"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True">
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <StackPanel>
+            <TextBlock Text="用户隐私协议" FontSize="{DynamicResource FontSizeTitle}" FontWeight="Bold"/>
+            <TextBlock x:Name="VersionText" FontSize="{DynamicResource FontSizeSmall}"
+                       Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0"
+                       AutomationProperties.AutomationId="privacy-version"/>
+        </StackPanel>
+
+        <Border Grid.Row="1" Style="{StaticResource CardBorder}" Padding="14" Margin="0,12,0,12">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <TextBlock Text="请将协议滚动到底部后点击「我已阅读并同意」"
+                           FontSize="{DynamicResource FontSizeSmall}"
+                           Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,8"
+                           AutomationProperties.AutomationId="privacy-scroll-hint"/>
+                <ScrollViewer x:Name="AgreementScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                              Focusable="True"
+                              AutomationProperties.AutomationId="privacy-scroll">
+                    <TextBlock x:Name="AgreementText" TextWrapping="Wrap"
+                               FontSize="{DynamicResource FontSizeBody}"
+                               AutomationProperties.AutomationId="privacy-text"/>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button x:Name="CancelButton" Content="取消" Style="{StaticResource BaseButton}"
+                    IsCancel="True" Click="CancelButton_Click" Margin="0,0,8,0"
+                    AutomationProperties.AutomationId="privacy-cancel-button"/>
+            <Button x:Name="AgreeButton" Content="我已阅读并同意" Style="{StaticResource PrimaryButton}"
+                    IsEnabled="False" Click="AgreeButton_Click"
+                    AutomationProperties.AutomationId="privacy-agree-button"/>
+        </StackPanel>
+    </Grid>
+</Window>

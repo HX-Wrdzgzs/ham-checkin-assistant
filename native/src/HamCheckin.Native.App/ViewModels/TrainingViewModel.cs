@@ -18,7 +18,7 @@ namespace HamCheckin.Native.App.ViewModels;
 /// </summary>
 public sealed class TrainingViewModel : ObservableObject
 {
-    internal const string ConsentVersionValue = "1";
+    internal const string ConsentVersionValue = TrainingConsentPolicy.CurrentVersion;
     private const int PageLimit = 200;
     private static readonly string ParserVersion = $"native-rule/{NativeVersion.Current}";
     private static readonly TimeSpan ContributorStatusInterval = TimeSpan.FromSeconds(60);
@@ -334,20 +334,59 @@ public sealed class TrainingViewModel : ObservableObject
             _contributionEnabled = TrainingSettingsKeys.IsOn(
                 await _store.GetSettingAsync(TrainingSettingsKeys.ContributionEnabled, cancellationToken)
                     .ConfigureAwait(true));
-            _endpoint = await _store.GetSettingAsync(TrainingSettingsKeys.Endpoint, cancellationToken)
+            var savedEndpoint = await _store.GetSettingAsync(TrainingSettingsKeys.Endpoint, cancellationToken)
                 .ConfigureAwait(true) ?? string.Empty;
+            var endpointTouched = await _store
+                .GetSettingAsync(TrainingSettingsKeys.EndpointTouched, cancellationToken)
+                .ConfigureAwait(true) ?? string.Empty;
+            // 未显式改过地址时用默认服务；显式清空后保持为空（= 禁用上传）。
+            _endpoint = !string.IsNullOrWhiteSpace(savedEndpoint) || endpointTouched == "1"
+                ? savedEndpoint
+                : TrainingServiceDefaults.DefaultEndpoint;
             _contributorCallsign = await _store
                 .GetSettingAsync(TrainingSettingsKeys.ContributorCallsign, cancellationToken)
                 .ConfigureAwait(true) ?? string.Empty;
             _publicCallsign = TrainingSettingsKeys.IsOn(
                 await _store.GetSettingAsync(TrainingSettingsKeys.PublicCallsign, cancellationToken)
                     .ConfigureAwait(true));
-            _consentVersion = await _store.GetSettingAsync(TrainingSettingsKeys.ConsentVersion, cancellationToken)
-                .ConfigureAwait(true) ?? string.Empty;
+            // 存储值统一 Trim 后再比较，与上传侧（TrainingUploadService）校验一致。
+            _consentVersion = (await _store.GetSettingAsync(TrainingSettingsKeys.ConsentVersion, cancellationToken)
+                .ConfigureAwait(true) ?? string.Empty).Trim();
             _stoppedAt = await _store.GetSettingAsync(TrainingSettingsKeys.StoppedAt, cancellationToken)
                 .ConfigureAwait(true) ?? string.Empty;
+
+            // 协议升版后旧同意在启动时即失效：停止贡献并清空待上传队列、关闭采集，
+            // 让随后的 MainViewModel 看到 ContributionEnabled=false 而不启动上传。
+            var consentExpired = !string.Equals(_consentVersion, ConsentVersionValue, StringComparison.Ordinal);
+            var pauseFailed = false;
+            if (consentExpired && _contributionEnabled)
+            {
+                await PauseContributionAsync(cancellationToken).ConfigureAwait(true);
+                pauseFailed = HasError;
+            }
+
+            if (consentExpired && _captureEnabled)
+            {
+                await _store.SetSettingAsync(TrainingSettingsKeys.CaptureEnabled, "0", cancellationToken)
+                    .ConfigureAwait(true);
+                _captureEnabled = false;
+            }
+
             RaiseSettingsChanged();
             await ReloadAsync(cancellationToken).ConfigureAwait(true);
+            if (consentExpired && !pauseFailed)
+            {
+                // 首次运行（从未同意）与旧版本同意分开提示：首次用户没有「协议已更新」可言。
+                PageStatus = _consentVersion.Length == 0
+                    ? "请阅读并同意《用户隐私协议》后再开启训练数据收集与众包贡献。"
+                    : "隐私协议已更新，请重新确认后再开启训练数据收集与众包贡献。";
+                HasError = false;
+            }
+            else if (pauseFailed)
+            {
+                // 暂停失败不能被随后的 Reload 成功状态掩盖。
+                HasError = true;
+            }
         }
         catch (Exception exception)
         {
@@ -356,11 +395,45 @@ public sealed class TrainingViewModel : ObservableObject
         }
     }
 
-    /// <summary>同意隐私说明后才允许开启贡献；只写一次，改版本号才算重新征求同意。</summary>
-    public bool RequiresConsent => _consentVersion.Length == 0;
+    /// <summary>同意当前版本隐私协议后才允许开启收集/贡献；旧版本同意记录需要重新确认。</summary>
+    public bool RequiresConsent => !string.Equals(_consentVersion, ConsentVersionValue, StringComparison.Ordinal);
+
+    /// <summary>
+    /// 记录当前隐私协议版本与同意时间（调用方已展示完整协议并由用户点击同意）。
+    /// 返回是否真的写库成功：调用方必须据此决定是否继续开启采集/贡献。
+    /// </summary>
+    public async Task<bool> AcceptConsentAsync(CancellationToken cancellationToken = default)
+    {
+        if (_store is null)
+        {
+            PageStatus = "预览模式：不读写训练数据。";
+            HasError = false;
+            return false;
+        }
+
+        try
+        {
+            // 版本写入放在最后：两步任一步失败都不能留下「有版本无时间」的已同意假象。
+            await _store.SetSettingAsync(
+                TrainingSettingsKeys.ConsentedAt, FormatUtc(DateTimeOffset.UtcNow), cancellationToken)
+                .ConfigureAwait(true);
+            await _store.SetSettingAsync(
+                TrainingSettingsKeys.ConsentVersion, ConsentVersionValue, cancellationToken).ConfigureAwait(true);
+            _consentVersion = ConsentVersionValue;
+            OnPropertyChanged(nameof(RequiresConsent));
+            return true;
+        }
+        catch (Exception exception)
+        {
+            Fail($"隐私协议确认保存失败：{exception.Message}");
+            Trace.TraceWarning($"隐私协议确认保存失败：{exception}");
+            return false;
+        }
+    }
 
     private void RaiseSettingsChanged()
     {
+        OnPropertyChanged(nameof(RequiresConsent));
         OnPropertyChanged(nameof(CaptureEnabled));
         OnPropertyChanged(nameof(ContributionEnabled));
         OnPropertyChanged(nameof(Endpoint));
@@ -378,6 +451,14 @@ public sealed class TrainingViewModel : ObservableObject
         if (_store is null)
         {
             PageStatus = "预览模式：不读写训练数据。";
+            HasError = false;
+            return;
+        }
+
+        if (enabled && RequiresConsent)
+        {
+            // 兜底：只有同意已写入当前版本，才允许开启采集；失败文案保持不动。
+            PageStatus = "请先同意隐私协议，再开启训练数据收集。";
             HasError = false;
             return;
         }
@@ -432,18 +513,16 @@ public sealed class TrainingViewModel : ObservableObject
             return false;
         }
 
+        if (RequiresConsent)
+        {
+            // 同意只由 AcceptConsentAsync（弹窗路径）写入，这里不再代写。
+            PageStatus = "请先同意隐私协议，再开启众包贡献。";
+            HasError = false;
+            return false;
+        }
+
         try
         {
-            if (_consentVersion.Length == 0)
-            {
-                _consentVersion = ConsentVersionValue;
-                await _store.SetSettingAsync(TrainingSettingsKeys.ConsentVersion, _consentVersion, cancellationToken)
-                    .ConfigureAwait(true);
-                await _store.SetSettingAsync(
-                    TrainingSettingsKeys.ConsentedAt, FormatUtc(DateTimeOffset.UtcNow), cancellationToken)
-                    .ConfigureAwait(true);
-            }
-
             var token = await _store.GetSettingAsync(TrainingSettingsKeys.Token, cancellationToken)
                 .ConfigureAwait(true);
             if (string.IsNullOrWhiteSpace(token))
@@ -521,7 +600,8 @@ public sealed class TrainingViewModel : ObservableObject
 
     public async Task ApplyEndpointAsync(CancellationToken cancellationToken = default)
     {
-        if (_store is null || EndpointError.Length > 0)
+        // 留空是合法输入（= 禁用上传），只有非空且不合法的地址才拒绝保存。
+        if (_store is null || (Endpoint.Trim().Length > 0 && EndpointError.Length > 0))
         {
             return;
         }
@@ -530,6 +610,8 @@ public sealed class TrainingViewModel : ObservableObject
         {
             await _store.SetSettingAsync(
                 TrainingSettingsKeys.Endpoint, Endpoint.Trim(), cancellationToken).ConfigureAwait(true);
+            await _store.SetSettingAsync(
+                TrainingSettingsKeys.EndpointTouched, "1", cancellationToken).ConfigureAwait(true);
             PageStatus = Endpoint.Trim().Length == 0 ? "服务地址已清空，上传已禁用。" : "服务地址已保存。";
             HasError = false;
             UpdateContributionStatus();

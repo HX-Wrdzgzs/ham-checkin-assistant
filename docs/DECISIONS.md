@@ -1,6 +1,6 @@
 # 决策记录
 
-更新日期：2026-11-29。这里只记录用户明确决定或审计/源码证据能支持的边界；未决事项见末节，不在本文件中替用户补做架构决定。
+更新日期：2026-12-27。这里只记录用户明确决定或审计/源码证据能支持的边界；未决事项见末节，不在本文件中替用户补做架构决定。
 
 | ID | 决策 | 状态 | 依据 | 影响 |
 | --- | --- | --- | --- | --- |
@@ -21,6 +21,8 @@
 | DEC-014 | Native备份恢复合同：恢复只写入 `AppPaths.BackupRoot/native/restored` 独立副本，不覆盖/激活活动数据库；备份不加密、UI显示警告、无限保留且不自动删除。 | 用户明确决定（任务 #242）；NAT-T004本机合成验收完成 | 用户在 #242 确认的合同；`NativeBackupTests.cs:471-519`逐表定义/列/所有行值及submission_id/sequence对账，`:852-873`拒绝损坏/SHA失败，`:876-891`仅以 `BeforeSnapshot` 注入“disk-full”故障并证明不发布、留下unpublished staging，`:992-1009`占用目标保留sentinel；构建/Core/UI聚焦日志见[Native README](../native/README.md)。 | 仅代表NAT-T004合成隔离SQLite范围；不构成真实磁盘空间耗尽、生产灾难恢复、真实桌面UI/DPI/IME/读屏或设备验收。 |
 
 | DEC-015 | 训练数据合同：样本与正式数据同库不同表（`SchemaVersion` 3→4 纯增量、无 `checkins`/`sessions` 外键、清空训练数据不涉点名记录）；收集/贡献/公开呼号三层开关默认全关；七字段「备注」复用 `unmatched`，不新增 `checkins` 列；提交即视为用户确认；无原始输入时禁止反填（`rawInputAvailable=false` + 空串）；众包上传需用户自建 Cloudflare 后端，未部署即保持禁用；客户端不持管理密钥/数据库凭据，贡献令牌本机随机生成、服务端只存 SHA-256；推理接口本版本只定义 `IInferenceService` 与 `NullInferenceService`，不接 UI、不接第三方 AI API、不引入 ONNX 运行库。 | 用户明确要求（2026-12-20）+ 实现事实 | 用户本轮需求原文（过渡小版本、众包完全自愿、默认关闭、不实现假 AI、客户端无凭据）；契约 `training-data-contracts/01-architect.md`；实现见 `Core/Training/**`、`App/TrainingUploadService.cs`、`server/cloudflare/**`；测试 69 条（Core 58 / UI 11）+ 服务端 27 条通过。 | 仅代表本机合成 SQLite 与本地 Worker 单测范围；真实 Worker 部署/联调、真实桌面点击、DPI/IME/读屏、真实用户样本分布均 NOT_VERIFIED。旧备份（schema 3）仍可恢复：备份校验只比对「快照与它自身 manifest」的版本（`NativeBackupService.cs:556`），恢复只写未激活副本；该副本被打开时才自动升级到 schema 4。 |
+
+| DEC-016 | ① 训练数据隐私协议升级为版本 2（`TrainingConsentPolicy.CurrentVersion = "2"`），首次开启收集/贡献须在弹窗中滚动到底后明确同意，旧版同意（`"1"`）启动时失效（关闭采集、暂停贡献并清空待上传队列），上传侧只接受最新版本同意；② 匿名使用统计采用「随机安装 ID + 应用版本 + 平台（`win-x64`）」每天至多一次心跳（`POST /v1/usage:ping`），默认开启、可随时关闭；服务端只存加盐哈希与聚合统计，不存 IP/安装 ID 原文。 | 用户批准（2026-12-27，v1.0.25 发布范围） | 用户批准 v1.0.25 版本升级与隐私/统计变更；实现见 [TrainingConsentPolicy](../native/src/HamCheckin.Native.Core/Training/TrainingConsentPolicy.cs)、[TrainingServiceDefaults](../native/src/HamCheckin.Native.Core/Training/TrainingServiceDefaults.cs)、[UsageHeartbeatService](../native/src/HamCheckin.Native.Core/Training/UsageHeartbeatService.cs)、[PrivacyAgreementWindow](../native/src/HamCheckin.Native.App/Views/PrivacyAgreementWindow.xaml.cs)、[TrainingViewModel](../native/src/HamCheckin.Native.App/ViewModels/TrainingViewModel.cs)、[TrainingUploadService](../native/src/HamCheckin.Native.App/Infrastructure/TrainingUploadService.cs)、[index.js](../server/cloudflare/src/index.js) 与 [0002_usage.sql](../server/cloudflare/migrations/0002_usage.sql)。 | 旧同意版本启动即失效，需重新确认后才能采集或上传；拒绝协议不影响点名、导出等核心功能。统计不发送呼号、点名记录、原始输入或任何个人信息；IP 仅以加盐哈希用于限流（3 天后清理），`usage_installs`/`usage_daily` 保留 365 天，管理端 `GET /v1/admin/usage` 需 `ADMIN_TOKEN`。真实桌面点击、多机联网与真实样本分布未在开发端验收（NOT_VERIFIED）。 |
 
 ## 尚待确认（不得默认为决定）
 

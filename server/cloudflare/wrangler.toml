@@ -9,7 +9,8 @@
 #
 # 敏感值一律用 `npx wrangler secret put <NAME>` 写入，不要写进本文件、不要提交：
 #   ADMIN_TOKEN      管理端 Bearer 令牌（不配置时管理端点一律 401）
-#   RATE_LIMIT_SALT  IP 限流哈希的盐（不配置时 register 端点返回 503）
+#   RATE_LIMIT_SALT  加盐哈希的盐（IP 限流 + installId 去标识）。不配置时 register 端点
+#                    与匿名使用统计 /v1/usage:ping 均返回 503
 
 name = "hamtrain"
 main = "src/index.js"
@@ -26,7 +27,7 @@ migrations_dir = "migrations"
 # 非敏感配置。当前无必需变量：一切可调参数均在 src/validate.js、src/ratelimit.js 的常量里。
 [vars]
 
-# 每天 03:17 UTC 清理过期的限流窗口（保留 3 天，见 src/index.js 的 scheduled）。
+# 每天 03:17 UTC 清理过期的限流窗口（保留 3 天）与 365 天前的匿名使用统计（usage_* 两表），见 src/index.js 的 scheduled。
 # 免费套餐允许 cron triggers；时间故意避开整点，减少与其他任务撞车。
 [triggers]
 crons = ["17 3 * * *"]

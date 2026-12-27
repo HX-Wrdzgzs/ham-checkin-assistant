@@ -13,12 +13,16 @@ public sealed class TrainingDataStoreTests
         "training.capture.enabled",
         "training.contribution.enabled",
         "training.contribution.endpoint",
+        "training.contribution.endpoint_touched",
         "training.contribution.token",
         "training.contribution.contributor_callsign",
         "training.contribution.public_callsign",
         "training.privacy.consent_version",
         "training.privacy.consented_at",
-        "training.contribution.stopped_at"
+        "training.contribution.stopped_at",
+        "usage.analytics.enabled",
+        "usage.install_id",
+        "usage.last_ping_day"
     ];
 
     [Fact]
@@ -40,7 +44,7 @@ public sealed class TrainingDataStoreTests
     }
 
     [Fact]
-    public async Task DefaultSettingRowsSurviveInitializeOnEveryOneOfTheNineKeys()
+    public async Task DefaultSettingRowsSurviveInitializeOnEveryOneOfTheThirteenKeys()
     {
         await using var fixture = await TrainingTestDatabase.CreateAsync();
 
@@ -196,6 +200,9 @@ public sealed class TrainingDataStoreTests
             edits: [new TrainingFieldEdit("callsign", "BA4AAA", "BA4BBB", TrainingEditOrigin.Manual)]));
         await fixture.Training.AddSampleAsync(TrainingSamples.Create("sample-b", sessionId: session.Id));
         await fixture.Training.EnqueueForUploadAsync("sample-a");
+        // 匿名统计设置与训练样本同表：清空样本不得重置统计开关或安装 ID。
+        await fixture.Training.SetSettingAsync("usage.analytics.enabled", "0");
+        await fixture.Training.SetSettingAsync("usage.install_id", "install-kept-after-clear");
 
         var removed = await fixture.Training.ClearSamplesAsync();
 
@@ -205,6 +212,8 @@ public sealed class TrainingDataStoreTests
         Assert.Equal(0, await fixture.CountAsync("training_upload_queue"));
         Assert.Equal(TrainingSettingKeys.Length, await fixture.CountAsync("training_settings"));
         Assert.Equal("false", await fixture.Training.GetSettingAsync("training.capture.enabled"));
+        Assert.Equal("0", await fixture.Training.GetSettingAsync("usage.analytics.enabled"));
+        Assert.Equal("install-kept-after-clear", await fixture.Training.GetSettingAsync("usage.install_id"));
 
         Assert.Equal(checkinCountBefore, await fixture.CountAsync("checkins"));
         Assert.Equal(fingerprintBefore, await fixture.CheckinFingerprintAsync());

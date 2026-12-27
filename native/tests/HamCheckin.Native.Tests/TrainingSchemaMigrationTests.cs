@@ -92,7 +92,7 @@ public sealed class TrainingSchemaMigrationTests
 
                 var training = new TrainingDataStore(databasePath);
                 Assert.Equal("false", await training.GetSettingAsync("training.capture.enabled"));
-                Assert.Equal("9", await ScalarAsync(
+                Assert.Equal("13", await ScalarAsync(
                     databasePath, "SELECT COUNT(*) FROM training_settings"));
                 Assert.Equal(0, (await training.GetStatisticsAsync()).TotalSamples);
 

@@ -91,7 +91,26 @@ public partial class SettingsPage : Grid
             return;
         }
 
-        await _training.ApplyCaptureAsync(CaptureToggle.IsChecked == true);
+        // 同意写入会触发 RequiresConsent 通知并让开关按 ViewModel 重新同步，
+        // 所以这里先记住用户这次点击想要的状态。
+        var enable = CaptureToggle.IsChecked == true;
+        if (enable && _training.RequiresConsent)
+        {
+            var dialog = new PrivacyAgreementWindow { Owner = Window.GetWindow(this) };
+            if (dialog.ShowDialog() != true)
+            {
+                SyncTrainingControls();
+                return;
+            }
+
+            if (!await _training.AcceptConsentAsync())
+            {
+                SyncTrainingControls();
+                return;
+            }
+        }
+
+        await _training.ApplyCaptureAsync(enable);
         SyncTrainingControls();
     }
 
@@ -113,19 +132,27 @@ public partial class SettingsPage : Grid
         if (!_training.CanEnableContribution)
         {
             MessageBox.Show(owner,
-                "开启众包贡献需要：训练数据收集已开启，且服务地址是可解析的 https 地址。",
+                "开启众包贡献需要：训练数据收集已开启，且服务地址是可解析的 https 地址（留空即禁用上传；默认地址已内置）。",
                 "无法开启众包贡献", MessageBoxButton.OK, MessageBoxImage.Information);
             SyncTrainingControls();
             return;
         }
 
-        // 同意只问一次：已记录 consent_version 后不再重复打断用户。
-        if (_training.RequiresConsent
-            && MessageBox.Show(owner, ConsentNotice, "众包贡献隐私确认",
-                MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK)
+        // 同意只问一次：已记录当前版本 consent_version 后不再重复打断用户。
+        if (_training.RequiresConsent)
         {
-            SyncTrainingControls();
-            return;
+            var dialog = new PrivacyAgreementWindow { Owner = owner };
+            if (dialog.ShowDialog() != true)
+            {
+                SyncTrainingControls();
+                return;
+            }
+
+            if (!await _training.AcceptConsentAsync())
+            {
+                SyncTrainingControls();
+                return;
+            }
         }
 
         if (!await _training.EnableContributionAsync())
@@ -135,6 +162,21 @@ public partial class SettingsPage : Grid
         }
 
         SyncTrainingControls();
+    }
+
+    private async void UsageStatsToggle_Click(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel is null)
+        {
+            return;
+        }
+
+        await _viewModel.ApplyUsageStatsAsync(UsageStatsToggle.IsChecked == true);
+        // 点击已让开关脱离 OneWay 绑定：用 SetCurrentValue 显式同步 ViewModel 的最终状态，
+        // 写库失败回滚时勾选会跟着恢复（直接赋 IsChecked 会再次破坏绑定）。
+        UsageStatsToggle.SetCurrentValue(
+            System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty,
+            _viewModel.UsageStatsEnabled);
     }
 
     private async void PublicCallsignToggle_Click(object sender, RoutedEventArgs e)
@@ -171,18 +213,6 @@ public partial class SettingsPage : Grid
         await _training.ApplyContributorCallsignAsync();
         SyncTrainingControls();
     }
-
-    private const string ConsentNotice =
-        """
-        开启众包贡献后，本机会上传以下内容：
-        · 七字段：呼号、QTH、设备、天线、功率、信号、备注
-        · 原始输入与未识别原文（自由文本已在上传前打码：手机号 / 身份证 / QQ 或微信 / 邮箱替换为 <redacted>，备注截断 120 字符）
-        · 解析来源、解析器版本、确认与修正记录
-        不会上传：场次名称、本机路径、数据库路径、日志、任何令牌。
-        你可以随时暂停（立即生效并清空待上传队列），也可以撤回已上传的样本。
-
-        确认已阅读并同意后才会开始上传。
-        """;
 
     internal void ClearLegacyDiagnostic()
     {

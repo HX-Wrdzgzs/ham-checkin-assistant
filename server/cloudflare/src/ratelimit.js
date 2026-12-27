@@ -3,6 +3,7 @@
 //   batch     60/分/令牌     —— 单个贡献者死循环重试
 //   batchIp  120/分/IP       —— 换 token 轮换绕不过去（同一台机器/出口）
 //   globalDay 20000 样本/天   —— 全局单行预算，防止大量 IP 把写入额度打爆
+//   usagePing 60/时/IP        —— 匿名使用统计上报（无鉴权，按 IP 哈希限流）
 // 被拒绝的请求不写行：判断与自增在同一条 upsert 里，条件是「加完仍不超限」。
 import { toHex } from './crypto.js';
 
@@ -19,6 +20,7 @@ export const LIMITS = {
   me: { limit: 120, windowMs: MINUTE },
   withdraw: { limit: 30, windowMs: MINUTE },
   admin: { limit: 300, windowMs: MINUTE },
+  usagePing: { limit: 60, windowMs: HOUR },
 };
 
 // 窗口标识（UTC，定宽以便按字符串比较）：日 20261220 / 时 20261220T08 / 分 20261220T0805。
@@ -71,11 +73,12 @@ export async function hit(db, { bucket, subject, limit, windowMs, amount = 1, no
 }
 
 /**
- * IP 不以明文落库：HMAC-SHA256(salt, ip) 取前 32 位十六进制。
+ * 加盐哈希的唯一实现：HMAC-SHA256(salt, text) 取前 32 位十六进制。
+ * IP 限流与匿名使用统计的 installId 共用它，两者都不以明文落库。
  * salt 来自 secret RATE_LIMIT_SALT；缺失时调用方必须拒绝服务，而不是退化成无盐哈希
  * （IPv4 空间只有 2^32，无盐 SHA-256 等于明文可逆）。
  */
-export async function hashIp(ip, salt) {
+export async function hashSalted(text, salt) {
   const key = await crypto.subtle.importKey(
     'raw',
     new TextEncoder().encode(salt),
@@ -83,6 +86,6 @@ export async function hashIp(ip, salt) {
     false,
     ['sign'],
   );
-  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(ip));
+  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(text));
   return toHex(sig).slice(0, 32);
 }

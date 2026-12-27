@@ -7,10 +7,12 @@
 //   POST /v1/samples:batch              批量上传（60/分/令牌 + 120/分/IP + 500 样本/时/令牌 + 全局日预算）
 //   POST /v1/samples:withdraw           撤回（30/分）
 //   GET  /v1/contributors/me            个人贡献状态（120/分）
+//   POST /v1/usage:ping                 匿名使用统计上报（无鉴权，60/时/IP）
 //   GET  /v1/admin/samples              管理端列表        ← 独立 ADMIN_TOKEN
 //   POST /v1/admin/samples/{id}:review  审核 approve/reject
 //   POST /v1/admin/contributors/{id}:block 封禁
-//   scheduled（cron）                   清理过期限流窗口
+//   GET  /v1/admin/usage                匿名使用统计（人数/日活/版本）   ← 独立 ADMIN_TOKEN
+//   scheduled（cron）                   清理过期限流窗口与 365 天前的使用统计
 //
 // 所有错误体：{"schema":"hamcheckin.error/1","code":...,"message":...,"requestId":...}
 // 内部异常一律 5xx BACKEND_UNAVAILABLE + 纯文本 message，绝不回传堆栈。
@@ -21,21 +23,27 @@ import {
   normalizeBatch,
   normalizeRegister,
   normalizeWithdraw,
+  normalizeUsagePing,
   normalizeReview,
   normalizeBlock,
 } from './validate.js';
-import { LIMITS, hit, hashIp, dayKey } from './ratelimit.js';
+import { LIMITS, hit, hashSalted, dayKey } from './ratelimit.js';
 import { constantTimeEquals, tokenHash } from './crypto.js';
 
 const ERROR_SCHEMA = 'hamcheckin.error/1';
 const BATCH_RESULT_SCHEMA = 'hamcheckin.training.batch.result/1';
 const HEALTH_SCHEMA = 'hamcheckin.health/1';
+const USAGE_PING_SCHEMA = 'hamcheckin.usage.ping/1';
+const USAGE_STATS_SCHEMA = 'hamcheckin.usage.stats/1';
 const SAMPLE_STATES = ['pending', 'accepted', 'rejected', 'withdrawn'];
 
 // D1 单条语句的绑定参数上限是 100，所有 IN (...) 一律按 50 拼，留一半余量。
 const PARAM_CHUNK = 50;
+const DAY_MS = 24 * 60 * 60 * 1000;
 // 限流窗口保留 3 天（复审要求 ≥2 天），每天 cron 清一次。
-const RATE_LIMIT_RETENTION_MS = 3 * 24 * 60 * 60 * 1000;
+const RATE_LIMIT_RETENTION_MS = 3 * DAY_MS;
+// 匿名使用统计保留 365 天：usage_daily 按 day、usage_installs 按 last_seen_at 清，保持免费额度友好。
+const USAGE_RETENTION_MS = 365 * DAY_MS;
 
 class RateLimitError extends ValidationError {
   constructor(retryAfterSeconds) {
@@ -62,14 +70,19 @@ export default {
     }
   },
 
-  // cron：清理过期限流窗口（见 wrangler.toml [triggers]）。
+  // cron：清理过期限流窗口与 365 天前的匿名使用统计（见 wrangler.toml [triggers]）。
   // 失败必须抛出：让 cron 事件标记失败才有告警，否则表会无声涨大。
   async scheduled(controller, env) {
-    const cutoff = dayKey(Date.now() - RATE_LIMIT_RETENTION_MS);
+    const now = Date.now();
+    const cutoff = dayKey(now - RATE_LIMIT_RETENTION_MS);
+    const usageDayCutoff = dayKey(now - USAGE_RETENTION_MS);
+    const usageIsoCutoff = new Date(now - USAGE_RETENTION_MS).toISOString().replace(/\.\d{3}Z$/, 'Z');
     try {
       await env.DB.prepare('DELETE FROM rate_limits WHERE window < ?').bind(cutoff).run();
+      await env.DB.prepare('DELETE FROM usage_daily WHERE day < ?').bind(usageDayCutoff).run();
+      await env.DB.prepare('DELETE FROM usage_installs WHERE last_seen_at < ?').bind(usageIsoCutoff).run();
     } catch (err) {
-      console.error('rate_limits 清理失败', err);
+      console.error('过期数据清理失败', err);
       throw err;
     }
   },
@@ -85,8 +98,10 @@ async function route(request, env, ctx) {
   if (path === '/v1/samples:batch') return allow(ctx, method, 'POST', () => handleBatch(request, env, ctx));
   if (path === '/v1/samples:withdraw') return allow(ctx, method, 'POST', () => handleWithdraw(request, env, ctx));
   if (path === '/v1/contributors/me') return allow(ctx, method, 'GET', () => handleMe(request, env, ctx));
+  if (path === '/v1/usage:ping') return allow(ctx, method, 'POST', () => handleUsagePing(request, env, ctx));
 
   if (path === '/v1/admin/samples') return allow(ctx, method, 'GET', () => handleAdminList(request, env, ctx, url));
+  if (path === '/v1/admin/usage') return allow(ctx, method, 'GET', () => handleAdminUsage(request, env, ctx, url));
   const review = /^\/v1\/admin\/samples\/(s_[0-9a-f]{12}):review$/.exec(path);
   if (review) return allow(ctx, method, 'POST', () => handleReview(request, env, ctx, review[1]));
   const block = /^\/v1\/admin\/contributors\/(c_[0-9a-f]{12}):block$/.exec(path);
@@ -424,6 +439,34 @@ async function handleMe(request, env, ctx) {
   });
 }
 
+// ---------------------------------------------------------------- 匿名使用统计
+
+async function handleUsagePing(request, env, ctx) {
+  // 按 IP 哈希限流（与 register 同一道闸）；RATE_LIMIT_SALT 缺失时 ipSubject 已经返回 503。
+  await enforce(env.DB, 'usagePing', await ipSubject(request, env), ctx.now);
+
+  const body = normalizeUsagePing(await readJsonBody(request));
+  const installHash = await hashSalted(body.installId, requireSalt(env));
+  const now = nowIso();
+  const day = dayKey(ctx.now);
+  // 一条 db.batch = 一次 D1 往返：install 行首见插入、再见只刷新 last_*；daily 同日冲突直接忽略（不新增行、不重复写版本）。
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO usage_installs (install_hash, first_seen_at, last_seen_at, last_version, last_platform)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (install_hash) DO UPDATE SET
+         last_seen_at = excluded.last_seen_at,
+         last_version = excluded.last_version,
+         last_platform = excluded.last_platform`,
+    ).bind(installHash, now, now, body.version, body.platform),
+    env.DB.prepare(
+      `INSERT INTO usage_daily (day, install_hash, version) VALUES (?, ?, ?)
+       ON CONFLICT (day, install_hash) DO NOTHING`,
+    ).bind(day, installHash, body.version),
+  ]);
+  return json(200, { schema: USAGE_PING_SCHEMA, status: 'ok' });
+}
+
 // ---------------------------------------------------------------- 管理端
 
 async function handleAdminList(request, env, ctx, url) {
@@ -479,6 +522,53 @@ async function handleAdminList(request, env, ctx, url) {
       reviewReason: row.review_reason,
       reviewedBy: row.reviewed_by,
     })),
+  });
+}
+
+// 匿名使用统计：?days=N（1..90，默认 30，越界夹取；非数字或非有限值如 abc / Infinity 回落 30）只控制 daily 与 versions 的窗口；
+// activeToday / active7d / active30d 语义固定（今天 / 最近 7 个 UTC 日 / 最近 30 个 UTC 日，去重 install）。
+// daily 只列有记录的日期（按 day 升序，不补 0）；versions 取窗口内活跃安装的 usage_installs.last_version 分组。
+async function handleAdminUsage(request, env, ctx, url) {
+  await requireAdmin(request, env);
+  await enforce(env.DB, 'admin', 'admin', ctx.now);
+
+  const requestedDays = Number(url.searchParams.get('days') || 30);
+  const days = Number.isFinite(requestedDays) ? Math.min(90, Math.max(1, Math.trunc(requestedDays))) : 30;
+  const windowStart = dayKey(ctx.now - (days - 1) * DAY_MS);
+  const day7 = dayKey(ctx.now - 6 * DAY_MS);
+  const day30 = dayKey(ctx.now - 29 * DAY_MS);
+
+  const total = await env.DB.prepare('SELECT COUNT(*) AS n FROM usage_installs').first();
+  const dailyRows = await env.DB.prepare(
+    'SELECT day, COUNT(*) AS users FROM usage_daily WHERE day >= ? GROUP BY day ORDER BY day ASC',
+  ).bind(windowStart).all();
+  const todayRow = await env.DB.prepare(
+    'SELECT COUNT(DISTINCT install_hash) AS n FROM usage_daily WHERE day >= ?',
+  ).bind(dayKey(ctx.now)).first();
+  const weekRow = await env.DB.prepare(
+    'SELECT COUNT(DISTINCT install_hash) AS n FROM usage_daily WHERE day >= ?',
+  ).bind(day7).first();
+  const monthRow = await env.DB.prepare(
+    'SELECT COUNT(DISTINCT install_hash) AS n FROM usage_daily WHERE day >= ?',
+  ).bind(day30).first();
+  const versionRows = await env.DB.prepare(
+    `SELECT i.last_version AS version, COUNT(*) AS users
+       FROM usage_installs i
+       JOIN (SELECT DISTINCT install_hash FROM usage_daily WHERE day >= ?) d
+         ON d.install_hash = i.install_hash
+      GROUP BY i.last_version
+      ORDER BY users DESC, version ASC`,
+  ).bind(windowStart).all();
+
+  return json(200, {
+    schema: USAGE_STATS_SCHEMA,
+    generatedAt: nowIso(),
+    totalInstalls: Number(total?.n ?? 0),
+    activeToday: Number(todayRow?.n ?? 0),
+    active7d: Number(weekRow?.n ?? 0),
+    active30d: Number(monthRow?.n ?? 0),
+    daily: (dailyRows?.results ?? []).map((row) => ({ day: row.day, users: Number(row.users) })),
+    versions: (versionRows?.results ?? []).map((row) => ({ version: row.version, users: Number(row.users) })),
   });
 }
 
@@ -545,12 +635,17 @@ async function requireAdmin(request, env) {
 }
 
 // IP 只以加盐 HMAC 形式进限流表；salt 缺失时拒绝服务而不是退化成无盐哈希。
-async function ipSubject(request, env) {
+function requireSalt(env) {
   const salt = env.RATE_LIMIT_SALT || '';
   if (!salt) throw new ValidationError('BACKEND_UNAVAILABLE', '服务端未配置 RATE_LIMIT_SALT，拒绝接收', 503);
+  return salt;
+}
+
+async function ipSubject(request, env) {
+  const salt = requireSalt(env);
   const ip = request.headers.get('CF-Connecting-IP') || '';
   if (!ip) throw new ValidationError('BACKEND_UNAVAILABLE', '缺少 CF-Connecting-IP，无法按 IP 限流', 503);
-  return hashIp(ip, salt);
+  return hashSalted(ip, salt);
 }
 
 async function enforce(db, bucket, subject, now, amount = 1) {

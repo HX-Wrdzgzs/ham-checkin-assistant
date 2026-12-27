@@ -145,6 +145,62 @@ public sealed class TrainingUploadServiceTests
         Assert.Empty(service.LastError);
     }
 
+    [Theory]
+    [InlineData("1")]
+    [InlineData("")]
+    public async Task StaleOrMissingConsentVersionSendsNoRequest(string consent)
+    {
+        await using var fixture = await UploadFixture.CreateAsync();
+        var sampleIds = await fixture.SeedSamplesAsync(["BA4AAA"]);
+        await fixture.UseSettingsAsync(endpoint: Endpoint, contribution: "1", consent: consent);
+
+        var handler = new ScriptedHandler(static (_, _, _) =>
+            Json(HttpStatusCode.OK, new JsonObject { ["ok"] = true }));
+        using var service = fixture.CreateService(handler);
+
+        await service.UploadNowAsync();
+
+        Assert.Equal(0, handler.RequestCount);
+        var states = await fixture.ReadStatesAsync();
+        Assert.Equal("queued", states[sampleIds[0]]);
+        Assert.Empty(service.LastError);
+    }
+
+    [Fact]
+    public async Task StaleConsentBlocksUploadButStillAllowsContributorStatusAndWithdraw()
+    {
+        await using var fixture = await UploadFixture.CreateAsync();
+        var sampleIds = await fixture.SeedSamplesAsync(["BA4AAA"]);
+        await fixture.UseSettingsAsync(endpoint: Endpoint, contribution: "1", consent: "1");
+
+        var handler = new ScriptedHandler((request, _, _) => IsPath(request, "samples:withdraw")
+            ? Json(HttpStatusCode.OK, WithdrawResult(withdrawn: 1, unknown: 0))
+            : IsPath(request, "contributors/me")
+                ? Json(HttpStatusCode.OK, new JsonObject
+                {
+                    ["state"] = "active",
+                    ["stats"] = new JsonObject { ["pending"] = 0, ["accepted"] = 3, ["rejected"] = 0 }
+                })
+                : Json(HttpStatusCode.OK, new JsonObject { ["ok"] = true }));
+        using var service = fixture.CreateService(handler);
+
+        // 上传/登记仍要求现行同意：旧 v1 同意一个请求都不发，样本留在 queued。
+        await service.UploadNowAsync();
+        Assert.Equal(0, handler.RequestCount);
+        Assert.Equal("queued", (await fixture.ReadStatesAsync())[sampleIds[0]]);
+
+        // 状态查询与撤回不依赖同意版本：旧同意也必须能查到贡献进度并撤回已上传样本。
+        var status = await service.GetContributorStatusAsync();
+        Assert.NotNull(status);
+        Assert.Equal(3, status!.Accepted);
+        Assert.Equal(1, handler.CountRequestsEndingWith("/v1/contributors/me"));
+
+        var outcome = await service.WithdrawAsync(sampleIds[0]);
+        Assert.True(outcome.Succeeded);
+        Assert.Equal(1, handler.CountRequestsEndingWith("/v1/samples:withdraw"));
+        Assert.Equal("withdrawn", (await fixture.ReadStatesAsync())[sampleIds[0]]);
+    }
+
     [Fact]
     public async Task WithdrawUsesServerSampleIdAndMarksLocalStateWithdrawn()
     {
@@ -307,7 +363,7 @@ public sealed class TrainingUploadServiceTests
             .ToList().FindIndex(static request => request.Path.EndsWith("samples:batch", StringComparison.Ordinal));
         Assert.True(lastRegister < lastBatch, $"注册应在批次前：register@{lastRegister} batch@{lastBatch}");
         Assert.Equal(
-            "BA4TEST|1|1",
+            $"BA4TEST|1|{TrainingConsentPolicy.CurrentVersion}",
             await fixture.Training.GetSettingAsync("training.contribution.registered_signature"));
     }
 
@@ -328,7 +384,7 @@ public sealed class TrainingUploadServiceTests
 
         Assert.Equal(1, firstHandler.CountRequestsEndingWith("contributors:register"));
         Assert.Equal(
-            "BA4TEST|0|1",
+            $"BA4TEST|0|{TrainingConsentPolicy.CurrentVersion}",
             await fixture.Training.GetSettingAsync("training.contribution.registered_signature"));
 
         await fixture.SeedOneSampleAsync("BA4BBB", 1);
@@ -537,14 +593,17 @@ public sealed class TrainingUploadServiceTests
             return id;
         }
 
-        internal async Task UseSettingsAsync(string endpoint, string contribution)
+        internal async Task UseSettingsAsync(
+            string endpoint,
+            string contribution,
+            string consent = TrainingConsentPolicy.CurrentVersion)
         {
             await Training.SetSettingAsync("training.capture.enabled", "1");
             await Training.SetSettingAsync("training.contribution.enabled", contribution);
             await Training.SetSettingAsync("training.contribution.endpoint", endpoint);
             await Training.SetSettingAsync("training.contribution.token", "test-token");
             await Training.SetSettingAsync("training.contribution.contributor_callsign", "BA4TEST");
-            await Training.SetSettingAsync("training.privacy.consent_version", "1");
+            await Training.SetSettingAsync("training.privacy.consent_version", consent);
         }
 
         internal TrainingUploadService CreateService(HttpMessageHandler handler) =>

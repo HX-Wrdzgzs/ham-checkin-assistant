@@ -6,6 +6,7 @@ export const SAMPLE_SCHEMA = 'hamcheckin.training.sample/1';
 export const BATCH_SCHEMA = 'hamcheckin.training.batch/1';
 export const CONTRIBUTOR_SCHEMA = 'hamcheckin.training.contributor/1';
 export const WITHDRAW_SCHEMA = 'hamcheckin.training.withdraw/1';
+export const USAGE_PING_SCHEMA = 'hamcheckin.usage.ping/1';
 
 // 契约 §4：单请求上限 50 条 / 256 KiB。
 export const MAX_BATCH_SAMPLES = 50;
@@ -366,6 +367,29 @@ export function normalizeWithdraw(body) {
     throw invalid('withdraw 至少要给出 serverSampleIds 或 contentHashes 之一');
   }
   return { serverSampleIds, contentHashes };
+}
+
+// 匿名使用统计上报：body 只有 schema / installId / version / platform，不含任何个人数据；
+// 服务端落库的是 installId 的加盐哈希而非原文。installId 契约为小写 UUID v4（36 字符）。
+const UUID_V4_LOWER = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+// version/platform 会原样进管理端 versions 统计，只允许安全字符集，防止匿名客户端用空白/控制字符/非 ASCII 污染。
+const USAGE_VERSION = /^[0-9A-Za-z][0-9A-Za-z._+-]{0,31}$/;
+const USAGE_PLATFORM = /^[a-z0-9][a-z0-9-]{0,31}$/;
+
+export function normalizeUsagePing(body) {
+  const raw = requireObject(body, 'usagePing');
+  if (raw.schema !== USAGE_PING_SCHEMA) {
+    throw new ValidationError('UNSUPPORTED_SCHEMA', `usagePing.schema 必须是 ${USAGE_PING_SCHEMA}`);
+  }
+  const installId = asString(raw.installId, 'usagePing.installId', 36, { required: true });
+  if (!UUID_V4_LOWER.test(installId)) throw invalid('usagePing.installId 必须是小写 UUID v4（36 字符）');
+  const version = asString(raw.version, 'usagePing.version', 32, { required: true });
+  if (!USAGE_VERSION.test(version)) throw invalid('usagePing.version 字符集非法（须以字母或数字开头，仅含字母/数字/._+-）');
+  const platform = asString(raw.platform, 'usagePing.platform', 32);
+  if (platform !== '' && !USAGE_PLATFORM.test(platform)) {
+    throw invalid('usagePing.platform 字符集非法（须以小写字母或数字开头，仅含小写字母/数字/-）');
+  }
+  return { installId, version, platform };
 }
 
 export function normalizeReview(body) {

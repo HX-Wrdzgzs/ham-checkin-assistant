@@ -4,7 +4,7 @@
 // 另外统计 calls（prepare 次数 = D1 往返）/ statements / rowsWritten，供配额模型取证。
 
 export function createFakeD1() {
-  const state = { contributors: [], samples: [], rate_limits: [] };
+  const state = { contributors: [], samples: [], rate_limits: [], usage_installs: [], usage_daily: [] };
   // D1 往返次数 = 单条执行次数 + batch 调用次数（这才是免费套餐「每 invocation 查询数」的真实口径）。
   const stats = { singleExecutions: 0, batches: 0, rowsWritten: 0, preparedInBatch: 0, inBatch: false };
   return { DB: createDb(state, stats), state, stats };
@@ -79,6 +79,76 @@ function execute(state, stats, sql, binds) {
     const before = state.rate_limits.length;
     state.rate_limits = state.rate_limits.filter((r) => r.window >= binds[0]);
     const changes = before - state.rate_limits.length;
+    stats.rowsWritten += changes;
+    return { meta: { changes } };
+  }
+
+  // ---- 匿名使用统计（0002_usage.sql）
+  if (/^INSERT INTO usage_installs \(install_hash, first_seen_at, last_seen_at, last_version, last_platform\) VALUES \(\?, \?, \?, \?, \?\) ON CONFLICT \(install_hash\) DO UPDATE SET last_seen_at = excluded\.last_seen_at, last_version = excluded\.last_version, last_platform = excluded\.last_platform$/i.test(s)) {
+    const [install_hash, first_seen_at, last_seen_at, last_version, last_platform] = binds;
+    const row = state.usage_installs.find((r) => r.install_hash === install_hash);
+    if (row) {
+      row.last_seen_at = last_seen_at;
+      row.last_version = last_version;
+      row.last_platform = last_platform;
+    } else {
+      state.usage_installs.push({ install_hash, first_seen_at, last_seen_at, last_version, last_platform });
+    }
+    stats.rowsWritten += 1;
+    return { meta: { changes: 1 } };
+  }
+  if (/^INSERT INTO usage_daily \(day, install_hash, version\) VALUES \(\?, \?, \?\) ON CONFLICT \(day, install_hash\) DO NOTHING$/i.test(s)) {
+    const [day, install_hash, version] = binds;
+    if (state.usage_daily.some((r) => r.day === day && r.install_hash === install_hash)) {
+      return { meta: { changes: 0 } };
+    }
+    state.usage_daily.push({ day, install_hash, version });
+    stats.rowsWritten += 1;
+    return { meta: { changes: 1 } };
+  }
+  if (/^SELECT COUNT\(\*\) AS n FROM usage_installs$/i.test(s)) {
+    return { n: state.usage_installs.length };
+  }
+  if (/^SELECT day, COUNT\(\*\) AS users FROM usage_daily WHERE day >= \? GROUP BY day ORDER BY day ASC$/i.test(s)) {
+    const counts = new Map();
+    for (const row of state.usage_daily) {
+      if (row.day < binds[0]) continue;
+      counts.set(row.day, (counts.get(row.day) ?? 0) + 1);
+    }
+    return {
+      results: [...counts]
+        .map(([day, users]) => ({ day, users }))
+        .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0)),
+    };
+  }
+  if (/^SELECT COUNT\(DISTINCT install_hash\) AS n FROM usage_daily WHERE day >= \?$/i.test(s)) {
+    const active = new Set(state.usage_daily.filter((r) => r.day >= binds[0]).map((r) => r.install_hash));
+    return { n: active.size };
+  }
+  if (/^SELECT i\.last_version AS version, COUNT\(\*\) AS users FROM usage_installs i JOIN \(SELECT DISTINCT install_hash FROM usage_daily WHERE day >= \?\) d ON d\.install_hash = i\.install_hash GROUP BY i\.last_version ORDER BY users DESC, version ASC$/i.test(s)) {
+    const active = new Set(state.usage_daily.filter((r) => r.day >= binds[0]).map((r) => r.install_hash));
+    const counts = new Map();
+    for (const row of state.usage_installs) {
+      if (!active.has(row.install_hash)) continue;
+      counts.set(row.last_version, (counts.get(row.last_version) ?? 0) + 1);
+    }
+    return {
+      results: [...counts]
+        .map(([version, users]) => ({ version, users }))
+        .sort((a, b) => b.users - a.users || (a.version < b.version ? -1 : a.version > b.version ? 1 : 0)),
+    };
+  }
+  if (/^DELETE FROM usage_daily WHERE day < \?$/i.test(s)) {
+    const before = state.usage_daily.length;
+    state.usage_daily = state.usage_daily.filter((r) => r.day >= binds[0]);
+    const changes = before - state.usage_daily.length;
+    stats.rowsWritten += changes;
+    return { meta: { changes } };
+  }
+  if (/^DELETE FROM usage_installs WHERE last_seen_at < \?$/i.test(s)) {
+    const before = state.usage_installs.length;
+    state.usage_installs = state.usage_installs.filter((r) => r.last_seen_at >= binds[0]);
+    const changes = before - state.usage_installs.length;
     stats.rowsWritten += changes;
     return { meta: { changes } };
   }

@@ -146,16 +146,23 @@ public sealed class TrainingUiTests
 
                 Assert.False(viewModel.Training.CaptureEnabled);
                 Assert.Equal("false", await training.GetSettingAsync(CaptureSetting));
+                Assert.Equal(TrainingServiceDefaults.DefaultEndpoint, viewModel.Training.Endpoint);
+                Assert.Equal(string.Empty, viewModel.Training.EndpointError);
 
                 var toggle = FindByAutomationId<CheckBox>(view, "training-capture-toggle");
                 Assert.NotNull(toggle);
                 Assert.False(toggle!.IsChecked == true);
 
                 toggle.IsChecked = true;
-                toggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                var dialogFailure = ClickToggleExpectingPrivacyDialog(toggle, window, agree: true);
+                Assert.Null(dialogFailure);
                 await WaitForSettingAsync(training, CaptureSetting, "1");
 
                 Assert.True(viewModel.Training.CaptureEnabled);
+                Assert.False(viewModel.Training.RequiresConsent);
+                Assert.Equal(TrainingConsentPolicy.CurrentVersion, await training.GetSettingAsync("training.privacy.consent_version"));
+                Assert.False(string.IsNullOrWhiteSpace(
+                    await training.GetSettingAsync("training.privacy.consented_at")));
                 await RefreshBindingsAsync(view);
                 Assert.True(toggle.IsChecked == true);
 
@@ -169,6 +176,400 @@ public sealed class TrainingUiTests
                 Assert.False(viewModel.Training.CaptureEnabled);
                 var reopenedOff = await ReopenAsync();
                 Assert.False(reopenedOff.CaptureEnabled);
+            }
+            finally
+            {
+                window?.Close();
+                view?.Dispose();
+                if (viewModel is not null)
+                {
+                    await viewModel.DisposeAsync();
+                }
+
+                ResetRuntime(previousNetworkMode, previousRootWasOverridden, previousRoot);
+                Cleanup(root);
+            }
+        });
+    }
+
+    [Fact]
+    public void PrivacyAgreementWindowEnablesAgreeButtonOnlyAfterScrollingToEnd()
+    {
+        _fixture.Run(() =>
+        {
+            var window = new PrivacyAgreementWindow();
+            Exception? failure = null;
+            var enabledBeforeScroll = true;
+            var enabledAfterScroll = false;
+            window.Loaded += (_, _) => window.Dispatcher.BeginInvoke(
+                DispatcherPriority.ApplicationIdle, new Action(() =>
+                {
+                    try
+                    {
+                        var scroll = Assert.IsType<ScrollViewer>(window.FindName("AgreementScroll"));
+                        var agree = Assert.IsType<Button>(window.FindName("AgreeButton"));
+                        if (scroll.ExtentHeight <= scroll.ViewportHeight + 2)
+                        {
+                            throw new InvalidOperationException("协议正文应超出视口以要求滚动阅读。");
+                        }
+
+                        enabledBeforeScroll = agree.IsEnabled;
+                        scroll.ScrollToEnd();
+                        window.UpdateLayout();
+                        enabledAfterScroll = agree.IsEnabled;
+                        agree.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, agree));
+                    }
+                    catch (Exception exception)
+                    {
+                        failure = exception;
+                        window.Close();
+                    }
+                }));
+            var result = window.ShowDialog();
+            Assert.Null(failure);
+            Assert.False(enabledBeforeScroll, "未滚动到底前「我已阅读并同意」应保持禁用。");
+            Assert.True(enabledAfterScroll, "滚动到底后「我已阅读并同意」应启用。");
+            Assert.True(result == true);
+            Assert.True(window.Accepted);
+        });
+    }
+
+    [Fact]
+    public void PrivacyAgreementWindowCancelDoesNotAccept()
+    {
+        _fixture.Run(() =>
+        {
+            var window = new PrivacyAgreementWindow();
+            Exception? failure = null;
+            window.Loaded += (_, _) => window.Dispatcher.BeginInvoke(
+                DispatcherPriority.ApplicationIdle, new Action(() =>
+                {
+                    try
+                    {
+                        var cancel = Assert.IsType<Button>(window.FindName("CancelButton"));
+                        cancel.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, cancel));
+                    }
+                    catch (Exception exception)
+                    {
+                        failure = exception;
+                        window.Close();
+                    }
+                }));
+            var result = window.ShowDialog();
+            Assert.Null(failure);
+            Assert.False(result == true);
+            Assert.False(window.Accepted);
+        });
+    }
+
+    [Fact]
+    public Task CancellingPrivacyAgreementKeepsCaptureOffAndWritesNoConsent()
+    {
+        var root = CreateRoot();
+        var previousRootWasOverridden = AppPaths.IsOverridden;
+        var previousRoot = AppPaths.Root;
+        var previousNetworkMode = RuntimeOptions.DisableNetwork;
+
+        return RunOnUiThreadAsync(async () =>
+        {
+            MainViewModel? viewModel = null;
+            MainView? view = null;
+            Window? window = null;
+            try
+            {
+                AppPaths.ConfigureDataRoot(root);
+                RuntimeOptions.Configure(disableNetwork: true, storeDelayMilliseconds: 0);
+                var store = new NativeStore(AppPaths.NativeDatabasePath);
+                await store.InitializeAsync();
+                var training = new TrainingDataStore(AppPaths.NativeDatabasePath);
+
+                viewModel = CreateViewModel(root, store);
+                await viewModel.InitializeAsync();
+                await AwaitStartupAsync(viewModel);
+                view = new MainView { DataContext = viewModel };
+                window = new Window
+                {
+                    Width = 1_440,
+                    Height = 900,
+                    WindowStyle = WindowStyle.None,
+                    ShowInTaskbar = false,
+                    Content = view
+                };
+                window.Show();
+                window.UpdateLayout();
+                view.ShowPage("Settings");
+                await RefreshBindingsAsync(view);
+
+                var toggle = FindByAutomationId<CheckBox>(view, "training-capture-toggle");
+                Assert.NotNull(toggle);
+                toggle!.IsChecked = true;
+                var dialogFailure = ClickToggleExpectingPrivacyDialog(toggle, window, agree: false);
+                await RefreshBindingsAsync(view);
+
+                Assert.Null(dialogFailure);
+                Assert.False(viewModel.Training.CaptureEnabled);
+                Assert.False(toggle.IsChecked == true);
+                Assert.True(viewModel.Training.RequiresConsent);
+                Assert.Equal("false", await training.GetSettingAsync(CaptureSetting));
+                Assert.Equal(string.Empty, await training.GetSettingAsync("training.privacy.consent_version") ?? string.Empty);
+                // 首次运行没有旧同意：应提示阅读并同意隐私协议，而不是「协议已更新」。
+                Assert.Contains("请阅读并同意《用户隐私协议》", viewModel.Training.PageStatus);
+                Assert.DoesNotContain("隐私协议已更新", viewModel.Training.PageStatus);
+            }
+            finally
+            {
+                window?.Close();
+                view?.Dispose();
+                if (viewModel is not null)
+                {
+                    await viewModel.DisposeAsync();
+                }
+
+                ResetRuntime(previousNetworkMode, previousRootWasOverridden, previousRoot);
+                Cleanup(root);
+            }
+        });
+    }
+
+    [Fact]
+    public Task FreshRootShowsDefaultEndpointWithoutError()
+    {
+        var root = CreateRoot();
+        var previousRootWasOverridden = AppPaths.IsOverridden;
+        var previousRoot = AppPaths.Root;
+        var previousNetworkMode = RuntimeOptions.DisableNetwork;
+
+        return RunOnUiThreadAsync(async () =>
+        {
+            MainViewModel? viewModel = null;
+            MainView? view = null;
+            Window? window = null;
+            try
+            {
+                AppPaths.ConfigureDataRoot(root);
+                RuntimeOptions.Configure(disableNetwork: true, storeDelayMilliseconds: 0);
+                var store = new NativeStore(AppPaths.NativeDatabasePath);
+                await store.InitializeAsync();
+
+                viewModel = CreateViewModel(root, store);
+                await viewModel.InitializeAsync();
+                await AwaitStartupAsync(viewModel);
+                view = new MainView { DataContext = viewModel };
+                window = new Window
+                {
+                    Width = 1_440,
+                    Height = 900,
+                    WindowStyle = WindowStyle.None,
+                    ShowInTaskbar = false,
+                    Content = view
+                };
+                window.Show();
+                window.UpdateLayout();
+                view.ShowPage("Settings");
+                await RefreshBindingsAsync(view);
+
+                Assert.Equal(TrainingServiceDefaults.DefaultEndpoint, viewModel.Training.Endpoint);
+                Assert.Equal(string.Empty, viewModel.Training.EndpointError);
+                var endpointBox = FindByAutomationId<TextBox>(view, "training-endpoint");
+                Assert.NotNull(endpointBox);
+                Assert.Equal(TrainingServiceDefaults.DefaultEndpoint, endpointBox!.Text);
+            }
+            finally
+            {
+                window?.Close();
+                view?.Dispose();
+                if (viewModel is not null)
+                {
+                    await viewModel.DisposeAsync();
+                }
+
+                ResetRuntime(previousNetworkMode, previousRootWasOverridden, previousRoot);
+                Cleanup(root);
+            }
+        });
+    }
+
+    [Fact]
+    public Task ExplicitlyClearedEndpointStaysEmptyAfterReopen()
+    {
+        var root = CreateRoot();
+        var previousRootWasOverridden = AppPaths.IsOverridden;
+        var previousRoot = AppPaths.Root;
+        var previousNetworkMode = RuntimeOptions.DisableNetwork;
+
+        return RunOnUiThreadAsync(async () =>
+        {
+            try
+            {
+                AppPaths.ConfigureDataRoot(root);
+                RuntimeOptions.Configure(disableNetwork: true, storeDelayMilliseconds: 0);
+                var store = new NativeStore(AppPaths.NativeDatabasePath);
+                await store.InitializeAsync();
+                var training = new TrainingDataStore(AppPaths.NativeDatabasePath);
+
+                var first = new TrainingViewModel(training, null, static () => null);
+                await first.InitializeAsync();
+                Assert.Equal(TrainingServiceDefaults.DefaultEndpoint, first.Endpoint);
+                Assert.Equal(string.Empty, first.EndpointError);
+
+                first.Endpoint = string.Empty;
+                await first.ApplyEndpointAsync();
+                Assert.Equal("1", await training.GetSettingAsync("training.contribution.endpoint_touched"));
+
+                var reopened = await ReopenAsync();
+                Assert.Equal(string.Empty, reopened.Endpoint);
+                Assert.NotEqual(string.Empty, reopened.EndpointError);
+            }
+            finally
+            {
+                ResetRuntime(previousNetworkMode, previousRootWasOverridden, previousRoot);
+                Cleanup(root);
+            }
+        });
+    }
+
+    [Fact]
+    public Task LegacyConsentVersionOneRequiresReconfirmation()
+    {
+        var root = CreateRoot();
+        var previousRootWasOverridden = AppPaths.IsOverridden;
+        var previousRoot = AppPaths.Root;
+        var previousNetworkMode = RuntimeOptions.DisableNetwork;
+
+        return RunOnUiThreadAsync(async () =>
+        {
+            try
+            {
+                AppPaths.ConfigureDataRoot(root);
+                RuntimeOptions.Configure(disableNetwork: true, storeDelayMilliseconds: 0);
+                var store = new NativeStore(AppPaths.NativeDatabasePath);
+                await store.InitializeAsync();
+                var training = new TrainingDataStore(AppPaths.NativeDatabasePath);
+                await training.SetSettingAsync("training.privacy.consent_version", "1");
+                await training.SetSettingAsync("training.capture.enabled", "1");
+                await training.SetSettingAsync("training.contribution.enabled", "1");
+                await training.AddSampleAsync(BuildSample("legacy-v1-sample", 1, "BA4V1X"));
+                Assert.True(await training.EnqueueForUploadAsync("legacy-v1-sample"));
+
+                var viewModel = new TrainingViewModel(training, null, static () => null);
+                await viewModel.InitializeAsync();
+
+                // 旧版本同意在启动时失效：采集关闭、贡献暂停、待上传队列清空。
+                Assert.True(viewModel.RequiresConsent);
+                Assert.False(viewModel.CaptureEnabled);
+                Assert.False(viewModel.ContributionEnabled);
+                Assert.Equal("0", await training.GetSettingAsync("training.capture.enabled"));
+                Assert.Equal("0", await training.GetSettingAsync("training.contribution.enabled"));
+                Assert.False((await training.GetStatisticsAsync()).ByUploadState
+                    .ContainsKey(TrainingUploadState.Queued));
+                Assert.Contains("隐私协议已更新", viewModel.PageStatus);
+
+                Assert.True(await viewModel.AcceptConsentAsync());
+                Assert.False(viewModel.RequiresConsent);
+                Assert.Equal(TrainingConsentPolicy.CurrentVersion, await training.GetSettingAsync("training.privacy.consent_version"));
+                Assert.False(string.IsNullOrWhiteSpace(
+                    await training.GetSettingAsync("training.privacy.consented_at")));
+            }
+            finally
+            {
+                ResetRuntime(previousNetworkMode, previousRootWasOverridden, previousRoot);
+                Cleanup(root);
+            }
+        });
+    }
+
+    [Fact]
+    public Task ApplyCaptureWithoutConsentIsRefusedAndLeavesSettingsOff()
+    {
+        var root = CreateRoot();
+        var previousRootWasOverridden = AppPaths.IsOverridden;
+        var previousRoot = AppPaths.Root;
+        var previousNetworkMode = RuntimeOptions.DisableNetwork;
+
+        return RunOnUiThreadAsync(async () =>
+        {
+            try
+            {
+                AppPaths.ConfigureDataRoot(root);
+                RuntimeOptions.Configure(disableNetwork: true, storeDelayMilliseconds: 0);
+                var store = new NativeStore(AppPaths.NativeDatabasePath);
+                await store.InitializeAsync();
+                var training = new TrainingDataStore(AppPaths.NativeDatabasePath);
+
+                var viewModel = new TrainingViewModel(training, null, static () => null);
+                await viewModel.InitializeAsync();
+                Assert.True(viewModel.RequiresConsent);
+
+                await viewModel.ApplyCaptureAsync(true);
+
+                Assert.False(viewModel.CaptureEnabled);
+                Assert.Equal("false", await training.GetSettingAsync("training.capture.enabled"));
+                Assert.True(viewModel.RequiresConsent);
+                Assert.Contains("请先同意隐私协议", viewModel.PageStatus);
+            }
+            finally
+            {
+                ResetRuntime(previousNetworkMode, previousRootWasOverridden, previousRoot);
+                Cleanup(root);
+            }
+        });
+    }
+
+    [Fact]
+    public Task SettingsUsageStatsToggleDefaultsOnAndPersists()
+    {
+        var root = CreateRoot();
+        var previousRootWasOverridden = AppPaths.IsOverridden;
+        var previousRoot = AppPaths.Root;
+        var previousNetworkMode = RuntimeOptions.DisableNetwork;
+
+        return RunOnUiThreadAsync(async () =>
+        {
+            MainViewModel? viewModel = null;
+            MainView? view = null;
+            Window? window = null;
+            try
+            {
+                AppPaths.ConfigureDataRoot(root);
+                RuntimeOptions.Configure(disableNetwork: true, storeDelayMilliseconds: 0);
+                var store = new NativeStore(AppPaths.NativeDatabasePath);
+                await store.InitializeAsync();
+                var training = new TrainingDataStore(AppPaths.NativeDatabasePath);
+
+                viewModel = CreateViewModel(root, store);
+                await viewModel.InitializeAsync();
+                await AwaitStartupAsync(viewModel);
+                view = new MainView { DataContext = viewModel };
+                window = new Window
+                {
+                    Width = 1_440,
+                    Height = 900,
+                    WindowStyle = WindowStyle.None,
+                    ShowInTaskbar = false,
+                    Content = view
+                };
+                window.Show();
+                window.UpdateLayout();
+                view.ShowPage("Settings");
+                await RefreshBindingsAsync(view);
+
+                Assert.True(viewModel.UsageStatsEnabled);
+                var toggle = FindByAutomationId<CheckBox>(view, "usage-stats-toggle");
+                Assert.NotNull(toggle);
+                Assert.True(toggle!.IsChecked == true);
+                var hint = FindByAutomationId<TextBlock>(view, "usage-stats-hint");
+                Assert.NotNull(hint);
+                Assert.Contains("可随时关闭", hint!.Text);
+
+                toggle.IsChecked = false;
+                toggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                await WaitForSettingAsync(training, "usage.analytics.enabled", "0");
+                Assert.False(viewModel.UsageStatsEnabled);
+
+                toggle.IsChecked = true;
+                toggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                await WaitForSettingAsync(training, "usage.analytics.enabled", "1");
+                Assert.True(viewModel.UsageStatsEnabled);
             }
             finally
             {
@@ -209,7 +610,10 @@ public sealed class TrainingUiTests
                 await viewModel.InitializeAsync();
                 await AwaitStartupAsync(viewModel);
 
+                Assert.True(await viewModel.Training.AcceptConsentAsync());
+                Assert.False(viewModel.Training.RequiresConsent);
                 await viewModel.Training.ApplyCaptureAsync(true);
+                Assert.True(viewModel.Training.CaptureEnabled);
                 viewModel.SetInputText("BA4ZZZ NJXW R6 5W");
                 await viewModel.SubmitForTestingAsync();
 
@@ -316,6 +720,65 @@ public sealed class TrainingUiTests
                 Cleanup(root);
             }
         });
+    }
+
+    /// <summary>
+    /// 点击开关并自动操作随后的模态隐私协议弹窗：回调在嵌套消息泵里运行，
+    /// 断言失败会先关窗把异常带回调用方，避免模态循环卡死。
+    /// </summary>
+    private static Exception? ClickToggleExpectingPrivacyDialog(CheckBox toggle, Window owner, bool agree)
+    {
+        Exception? failure = null;
+        owner.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+        {
+            try
+            {
+                PrivacyAgreementWindow? dialog = null;
+                foreach (Window candidate in Application.Current.Windows)
+                {
+                    if (candidate is PrivacyAgreementWindow privacy)
+                    {
+                        dialog = privacy;
+                    }
+                }
+
+                if (dialog is null)
+                {
+                    throw new InvalidOperationException("未找到隐私协议弹窗。");
+                }
+
+                if (!agree)
+                {
+                    var cancel = Assert.IsType<Button>(dialog.FindName("CancelButton"));
+                    cancel.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, cancel));
+                    return;
+                }
+
+                var scroll = Assert.IsType<ScrollViewer>(dialog.FindName("AgreementScroll"));
+                scroll.ScrollToEnd();
+                dialog.UpdateLayout();
+                var agreeButton = Assert.IsType<Button>(dialog.FindName("AgreeButton"));
+                if (!agreeButton.IsEnabled)
+                {
+                    throw new InvalidOperationException("滚动到底后「我已阅读并同意」仍禁用。");
+                }
+
+                agreeButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, agreeButton));
+            }
+            catch (Exception exception)
+            {
+                failure = exception;
+                foreach (Window candidate in Application.Current.Windows)
+                {
+                    if (candidate is PrivacyAgreementWindow)
+                    {
+                        candidate.Close();
+                    }
+                }
+            }
+        }));
+        toggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, toggle));
+        return failure;
     }
 
     private static TrainingSample BuildSample(string sampleId, long sessionId, string callsign)

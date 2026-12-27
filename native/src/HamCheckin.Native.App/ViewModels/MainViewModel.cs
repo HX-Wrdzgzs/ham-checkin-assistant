@@ -47,6 +47,10 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
     private long _catalogOperationGeneration;
     private long _catalogSyncGeneration;
     private CancellationTokenSource? _updateCancellation;
+    private readonly object _usagePingGate = new();
+    private CancellationTokenSource? _usagePingCancellation;
+    private UsageHeartbeatService? _usageHeartbeat;
+    private bool _usageStatsEnabled = true;
     private SessionInfo? _session;
     private ParseResult _parseResult = ParseResult.Empty;
     private string _callsign = string.Empty;
@@ -271,6 +275,13 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
 
     /// <summary>训练数据设置、列表与上传接线（设置页卡片 + 「训练数据」页共用）。</summary>
     public TrainingViewModel Training { get; }
+
+    /// <summary>匿名使用统计开关；缺失设置时默认开启。</summary>
+    public bool UsageStatsEnabled
+    {
+        get => _usageStatsEnabled;
+        private set => SetProperty(ref _usageStatsEnabled, value);
+    }
 
     public ICommand SubmitCommand { get; }
     public ICommand SearchCatalogCommand { get; }
@@ -1007,6 +1018,8 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
 
             SetNativeBackupInitializationComplete(true);
             await Training.InitializeAsync(cancellationToken).ConfigureAwait(true);
+            await LoadUsageStatsSettingAsync(cancellationToken).ConfigureAwait(true);
+            StartUsageHeartbeat();
             if (_trainingUpload is not null)
             {
                 // 读入上次成功注册的署名签名：同一署名不再重复注册。
@@ -1037,6 +1050,132 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
         finally
         {
             Interlocked.Exchange(ref _initializationInProgress, 0);
+        }
+    }
+
+    /// <summary>
+    /// 设置页开关：写库并按需触发/取消当日后台心跳，返回是否保存成功（失败时回滚状态）。
+    /// 测试模式的网络禁用由调用方统一处理。
+    /// </summary>
+    public async Task<bool> ApplyUsageStatsAsync(bool enabled, CancellationToken cancellationToken = default)
+    {
+        if (_trainingStore is null)
+        {
+            return false;
+        }
+
+        var previous = UsageStatsEnabled;
+        try
+        {
+            await _trainingStore.SetSettingAsync(
+                UsageHeartbeatService.AnalyticsEnabledKey,
+                enabled ? "1" : "0",
+                cancellationToken).ConfigureAwait(true);
+        }
+        catch (Exception exception)
+        {
+            UsageStatsEnabled = previous;
+            Trace.TraceWarning($"匿名使用统计开关保存失败：{exception}");
+            return false;
+        }
+
+        UsageStatsEnabled = enabled;
+        if (enabled)
+        {
+            StartUsageHeartbeat();
+        }
+        else
+        {
+            // 关闭开关同时取消在途心跳：取消后不写 last_ping_day。
+            StopUsageHeartbeat();
+        }
+
+        return true;
+    }
+
+    private async Task LoadUsageStatsSettingAsync(CancellationToken cancellationToken)
+    {
+        if (_trainingStore is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var stored = await _trainingStore
+                .GetSettingAsync(UsageHeartbeatService.AnalyticsEnabledKey, cancellationToken)
+                .ConfigureAwait(true);
+            UsageStatsEnabled = UsageHeartbeatService.IsAnalyticsEnabled(stored);
+        }
+        catch (Exception exception)
+        {
+            Trace.TraceWarning($"匿名使用统计设置读取失败：{exception}");
+        }
+    }
+
+    /// <summary>fire-and-forget：不阻塞首键与 SQLite 提交，测试模式与关闭状态不联网。</summary>
+    private void StartUsageHeartbeat()
+    {
+        if (_trainingStore is null || RuntimeOptions.DisableNetwork || !UsageStatsEnabled)
+        {
+            return;
+        }
+
+        var store = _trainingStore;
+        CancellationTokenSource cancellation;
+        lock (_usagePingGate)
+        {
+            // 已有心跳在途就不并发发第二次；CTS 由后台任务在 finally 释放，避免提前 Dispose。
+            if (_usagePingCancellation is not null)
+            {
+                return;
+            }
+
+            cancellation = new CancellationTokenSource();
+            _usagePingCancellation = cancellation;
+        }
+
+        _ = PingUsageInBackgroundAsync(store, cancellation);
+    }
+
+    private void StopUsageHeartbeat()
+    {
+        lock (_usagePingGate)
+        {
+            // 锁内取走字段再 Cancel：关闭后立刻重开时 StartUsageHeartbeat 不会看到旧 CTS 而跳过；
+            // Cancel 仍在锁内、CTS 仍只由后台 finally Dispose，避免 Cancel 与 Dispose 并发。
+            var pending = _usagePingCancellation;
+            _usagePingCancellation = null;
+            pending?.Cancel();
+        }
+    }
+
+    private async Task PingUsageInBackgroundAsync(TrainingDataStore store, CancellationTokenSource cancellation)
+    {
+        try
+        {
+            _usageHeartbeat ??= new UsageHeartbeatService();
+            await _usageHeartbeat.TryPingAsync(store, cancellation.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // 关闭应用或关闭开关时取消心跳，不算失败。
+        }
+        catch (Exception exception)
+        {
+            Trace.TraceWarning($"匿名使用统计心跳异常：{exception}");
+        }
+        finally
+        {
+            lock (_usagePingGate)
+            {
+                if (ReferenceEquals(_usagePingCancellation, cancellation))
+                {
+                    _usagePingCancellation = null;
+                }
+            }
+
+            cancellation.Dispose();
         }
     }
 
@@ -2849,6 +2988,9 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
         _catalogCancellation?.Dispose();
         _updateCancellation?.Cancel();
         _updateCancellation?.Dispose();
+        StopUsageHeartbeat();
+        _usageHeartbeat?.Dispose();
+        _usageHeartbeat = null;
         _callsignMemoryCancellation?.Cancel();
         _callsignMemoryCancellation?.Dispose();
         _callsignMemoryCancellation = null;

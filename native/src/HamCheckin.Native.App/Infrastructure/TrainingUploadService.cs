@@ -18,6 +18,8 @@ internal static class TrainingSettingsKeys
     internal const string CaptureEnabled = "training.capture.enabled";
     internal const string ContributionEnabled = "training.contribution.enabled";
     internal const string Endpoint = "training.contribution.endpoint";
+    /// <summary>用户显式保存过服务地址（含清空）：为 "1" 时不再用默认地址填充空值。</summary>
+    internal const string EndpointTouched = "training.contribution.endpoint_touched";
     internal const string Token = "training.contribution.token";
     internal const string ContributorCallsign = "training.contribution.contributor_callsign";
     internal const string PublicCallsign = "training.contribution.public_callsign";
@@ -145,7 +147,8 @@ public sealed class TrainingUploadService : IDisposable
     /// <summary>个人贡献进度；端点未配置、令牌缺失或服务端非 200 时返回 null（UI 显示「不可用」）。</summary>
     public async Task<ContributorStatus?> GetContributorStatusAsync(CancellationToken cancellationToken = default)
     {
-        var settings = await ReadSettingsAsync(requireContributionOn: false, cancellationToken).ConfigureAwait(false);
+        var settings = await ReadSettingsAsync(
+            requireContributionOn: false, requireCurrentConsent: false, cancellationToken).ConfigureAwait(false);
         if (settings is null)
         {
             return null;
@@ -203,7 +206,9 @@ public sealed class TrainingUploadService : IDisposable
             return new WithdrawOutcome(false, 0, 0, "本地找不到该样本，未撤回。");
         }
 
-        var settings = await ReadSettingsAsync(requireContributionOn: false, cancellationToken).ConfigureAwait(false);
+        // 撤回不依赖同意版本：协议升版后旧同意不能让用户撤不回已上传样本。
+        var settings = await ReadSettingsAsync(
+            requireContributionOn: false, requireCurrentConsent: false, cancellationToken).ConfigureAwait(false);
         if (settings is null)
         {
             return new WithdrawOutcome(false, 0, 0, "未配置服务地址或缺少贡献令牌，撤回已跳过。");
@@ -342,7 +347,8 @@ public sealed class TrainingUploadService : IDisposable
 
         try
         {
-            var settings = await ReadSettingsAsync(requireContributionOn: true, cancellationToken).ConfigureAwait(false);
+            var settings = await ReadSettingsAsync(
+                requireContributionOn: true, requireCurrentConsent: true, cancellationToken).ConfigureAwait(false);
             if (settings is null)
             {
                 return;
@@ -649,7 +655,10 @@ public sealed class TrainingUploadService : IDisposable
         }
     }
 
-    private async Task<UploadSettings?> ReadSettingsAsync(bool requireContributionOn, CancellationToken cancellationToken)
+    private async Task<UploadSettings?> ReadSettingsAsync(
+        bool requireContributionOn,
+        bool requireCurrentConsent,
+        CancellationToken cancellationToken)
     {
         if (requireContributionOn)
         {
@@ -671,7 +680,13 @@ public sealed class TrainingUploadService : IDisposable
         var token = await _store.GetSettingAsync(TrainingSettingsKeys.Token, cancellationToken).ConfigureAwait(false);
         var consent = await _store.GetSettingAsync(TrainingSettingsKeys.ConsentVersion, cancellationToken)
             .ConfigureAwait(false);
-        if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(consent))
+        var trimmedConsent = (consent ?? string.Empty).Trim();
+        // 登记/上传要求同意等于现行版本（协议升版后旧同意 "1" 即失效）；
+        // 查询贡献状态与撤回不依赖同意版本（撤回端点也不校验 consentVersion），
+        // 否则旧同意会挡住用户撤回已上传样本和查看贡献进度。
+        if (string.IsNullOrWhiteSpace(token)
+            || (requireCurrentConsent
+                && !string.Equals(trimmedConsent, TrainingConsentPolicy.CurrentVersion, StringComparison.Ordinal)))
         {
             return null;
         }
@@ -684,7 +699,7 @@ public sealed class TrainingUploadService : IDisposable
         return new UploadSettings(
             endpoint,
             token.Trim(),
-            consent.Trim(),
+            trimmedConsent,
             trimmedCallsign,
             trimmedCallsign.Length > 0 && TrainingSettingsKeys.IsOn(publicCallsign));
     }
