@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <strong>v1.0.23（源码版本）</strong> · C# / .NET 10 / WPF / SQLite
+  <strong>v1.0.23</strong> · C# / .NET 10 / WPF / SQLite
 </p>
 
 <p align="center">
@@ -27,10 +27,10 @@ HAM 点名助手是一款为业余无线电中继点名和主控现场设计的 
 
 ## 下载与安装
 
-当前版本：**v1.0.22**
+当前版本：**v1.0.23**
 
-- [下载安装版（HAM-Setup.exe）](https://github.com/HX-Wrdzgzs/ham-checkin-assistant/releases/download/v1.0.22/HAM-Setup.exe)
-- [下载便携版（HAM.exe）](https://github.com/HX-Wrdzgzs/ham-checkin-assistant/releases/download/v1.0.22/HAM.exe)
+- [下载新版（HAM.exe）](https://github.com/HX-Wrdzgzs/ham-checkin-assistant/releases/download/v1.0.23/HAM.exe)
+- [下载安装版（HAM-Setup.exe，v1.0.22）](https://github.com/HX-Wrdzgzs/ham-checkin-assistant/releases/download/v1.0.22/HAM-Setup.exe)
 - [查看全部版本](https://github.com/HX-Wrdzgzs/ham-checkin-assistant/releases)
 
 安装无需管理员权限。已安装用户可在软件的「关于 → 检查更新」中获取新版。
@@ -70,14 +70,15 @@ BA4AAA NJXW PD780 4.2M 5W
 
 ## 应用更新
 
-### v1.0.22
+### v1.0.23
 
-- 重写应用界面，统一主窗口和快速点名小窗的交互体验。
-- 优化快捷键、呼号记忆与点名建议。
-- 改善场次记录分页、资料库状态与 Excel 导出。
-- 更新安装流程与数据迁移预检。
+- 新增训练数据收集与管理页（默认关闭）：本地样本、JSONL 导出、可选众包贡献与自主模型接口预留。
+- 落地已批准的 UI 设计合同：三主题 + 高对比、语义资源令牌、字号跟随系统文本缩放、统一状态与短过渡动画。
+- 五轮实机验收修复：整行选择与详情联动、表格横滚、下拉显示名称、资料库省略文本全文面板、场次筛选空白、导出按钮裁切、200% 窄窗记录页布局崩溃。
+- 测试基础设施：测试串行隔离与 WPF 共享 fixture 自设 `HAM_CHECKIN_NATIVE_UI_TEST=1`。
+- 许可切换为 MITNC-1.0，保留启动署名与致谢。
 
-[完整更新日志](CHANGELOG.md) · [本版发布公告](release-notes/v1.0.22.md)
+[完整更新日志](CHANGELOG.md) · [本版发布公告](release-notes/v1.0.23.md)
 
 ## 训练数据与模型接口（1.0.23 新增，默认全部关闭）
 

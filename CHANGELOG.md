@@ -55,6 +55,8 @@
 
 ### 文档
 
+- 2026-12-27：发布 v1.0.23：新增 `release-notes/v1.0.23.md` 发布公告；README 版本号与「下载与安装」「应用更新」章节更新为 1.0.23（安装包仍指引 v1.0.22，本版未随附 `HAM-Setup.exe`）；`installer/README.md` 的 AppVersion 同步为 1.0.23。
+
 - 2026-12-25：更正 `docs/UI_DESIGN_SPEC.md` 与 `docs/UI_INFORMATION_ARCHITECTURE.md` 的滞后表述：三主题机制标为「已存在（静态事实，实机 NOT_VERIFIED）」、侧栏入口改为七项并把「连接手机（LAN）」「训练数据」纳入 IA 表、作废旧「固定浅色」表述、更正引用行号。仅文档，未改产品行为，未运行产品测试。
 
 - 2026-12-20：新增 `legal\` 许可目录（AAL 正文 `LICENSE.txt`、作者 GPG 清晰签名 `LICENSE.txt.asc`、验签公钥 `LICENSE-signing-pubkey.asc`、`THIRD-PARTY-NOTICES.md`）与 README／用户手册的「许可与署名」章节：下游可闭源、再分发源码须保留可验证的签名许可、再分发程序须随文档附签名并在每次启动显著署名。许可正文取自 SPDX `AAL.txt`，规范化比对与原文逐字一致，仅替换作者占位与版权年份 2002→2026；签名在全新临时 `GNUPGHOME` 仅导入公钥后验签为 `Good signature`，改一字则为 `BAD signature`。签名密钥 `AE1A 560D 8C5C 0609 27CA 9591 B33D 8481 694B C42A` 已于同日加口令保护，既有签名无需重签；私钥离线备份不在仓库内。

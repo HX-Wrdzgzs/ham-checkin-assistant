@@ -23,7 +23,7 @@ dotnet publish .\native\src\HamCheckin.Native.App\HamCheckin.Native.App.csproj `
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" .\installer\ham-checkin.iss
 ```
 
-输出：`release\HAM-Setup.exe`（版本取自 `ham-checkin.iss` 的 `AppVersion`，当前 `1.0.22`）。
+输出：`release\HAM-Setup.exe`（版本取自 `ham-checkin.iss` 的 `AppVersion`，当前 `1.0.23`）。
 
 ## 文件
 
